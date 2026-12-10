@@ -532,6 +532,18 @@ CREATE TABLE IF NOT EXISTS domain_records (
 
 CREATE INDEX IF NOT EXISTS idx_domain_records_score ON domain_records({metric_name} DESC);
 CREATE INDEX IF NOT EXISTS idx_domain_records_status ON domain_records(status);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    msg_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    brain_used TEXT NOT NULL,
+    sources_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id, created_at);
 '''
 
         # 7. docs/ADR-001-architecture.md
@@ -726,6 +738,24 @@ class SimulationResponse(BaseModel):
     threshold_used: float
     intensity_multiplier: float
     policy_verdict: str
+
+
+class ChatRequest(BaseModel):
+    """Conversational AI Brain prompt payload."""
+
+    message: str = Field(min_length=1, description="User question or instruction")
+    session_id: str = Field(default="default", description="Conversation thread ID")
+    system_persona: str = Field(default="", description="Optional custom system prompt override")
+    use_web_search: bool = Field(default=True, description="Enable live Wikipedia Web-RAG grounding")
+
+
+class ChatResponse(BaseModel):
+    """Conversational reply with brain attribution, sources, and persisted history."""
+
+    reply: str
+    brain_used: str
+    sources: list[dict[str, str]]
+    history: list[dict[str, object]]
 '''
 
         # 10. src/<pkg>/engine.py (SQLite WAL-backed Store + Deterministic Domain Kernel)
@@ -763,6 +793,7 @@ class SimulationResponse(BaseModel):
             "SimulationResponse",
         ])
         sorted_models_import = ",\n    ".join(model_import_names)
+        api_models_import = ",\n    ".join(sorted([*model_import_names, "ChatRequest", "ChatResponse"]))
 
         insert_cols = ["record_id", *f_names, "label", metric_name, "status", "recommendation", "factor_json", "evaluated_at"]
         placeholders = ", ".join(["?"] * len(insert_cols))
@@ -780,16 +811,21 @@ class SimulationResponse(BaseModel):
         vals_expr = ",\n                ".join(val_tuple_items)
         row_ctor_fields = "\n                ".join(f'{fn}=row["{fn}"],' for fn in f_names)
 
-        engine_txt = f'''"""Zero-COGS deterministic domain engine with SQLite 3 WAL persistence for {bp.project_name}."""
+        engine_txt = f'''"""Zero-COGS deterministic domain engine with SQLite 3 WAL & AI Brain for {bp.project_name}."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import quote
+
+import httpx
 
 from {pkg}.models import (
     {sorted_models_import},
@@ -968,6 +1004,283 @@ class DomainStore:
             intensity_multiplier=sim.intensity_multiplier,
             policy_verdict=verdict,
         )
+
+
+_LAST_POLL_TS: float = 0.0
+
+
+class AppBrain:
+    """Autonomous AI + Live Wikipedia Web-RAG + SQLite Memory Brain embedded inside this application."""
+
+    def __init__(self, store: DomainStore, design_spec: dict[str, object] | None = None) -> None:
+        """Initialize embedded app AI brain backed by SQLite store and design spec."""
+        self.store = store
+        self.design_spec: dict[str, object] = dict(design_spec or {{}})
+
+    def get_history(self, session_id: str = "default", limit: int = 30) -> list[dict[str, object]]:
+        """Retrieve conversation turns for a chat session ordered chronologically."""
+        conn = self.store._connect()
+        try:
+            rows = conn.execute(
+                "SELECT msg_id, session_id, role, content, brain_used, sources_json, created_at "
+                "FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        finally:
+            conn.close()
+        return [
+            {{
+                "msg_id": r["msg_id"],
+                "session_id": r["session_id"],
+                "role": r["role"],
+                "content": r["content"],
+                "brain_used": r["brain_used"],
+                "sources": json.loads(r["sources_json"] or "[]"),
+                "created_at": r["created_at"],
+            }}
+            for r in rows
+        ]
+
+    def _save_turn(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        brain_used: str,
+        sources: list[dict[str, str]],
+    ) -> None:
+        """Persist a single user or assistant turn to SQLite chat_messages."""
+        conn = self.store._connect()
+        try:
+            conn.execute(
+                "INSERT INTO chat_messages (msg_id, session_id, role, content, brain_used, sources_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    f"msg_{{uuid.uuid4().hex[:10]}}",
+                    session_id,
+                    role,
+                    content,
+                    brain_used,
+                    json.dumps(sources),
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _search_wikipedia_rag(self, query: str) -> list[dict[str, str]]:
+        """Query live Wikipedia extracts for factual Web-RAG grounding."""
+        stop = {{"what", "when", "where", "which", "about", "explain", "tell", "does", "with", "that", "this", "from", "have", "please", "could", "would", "help"}}
+        terms = [w for w in re.findall(r"[A-Za-z0-9]+", query) if len(w) > 2 and w.lower() not in stop]
+        q_str = " ".join(terms[:5]) or PROJECT_NAME
+        headers = {{"User-Agent": "AgentOpsGeneratedApp/0.6 (https://github.com/DevalJadav/agentops-factory; dev@agentops.local)"}}
+        sources: list[dict[str, str]] = []
+        try:
+            with httpx.Client(timeout=2.5) as client:
+                sr = client.get(
+                    "https://en.wikipedia.org/w/api.php",
+                    params={{"action": "query", "list": "search", "srsearch": q_str, "format": "json", "srlimit": 2}},
+                    headers=headers,
+                )
+                if sr.status_code != 200:
+                    return []
+                hits = sr.json().get("query", {{}}).get("search", [])
+                for idx, h in enumerate(hits[:2]):
+                    title = str(h.get("title", "")).strip()
+                    snippet = re.sub(r"<[^>]+>", "", str(h.get("snippet", ""))).strip()
+                    if idx == 0 and title:
+                        ex_resp = client.get(
+                            "https://en.wikipedia.org/w/api.php",
+                            params={{"action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exsentences": 4, "titles": title, "format": "json"}},
+                            headers=headers,
+                        )
+                        if ex_resp.status_code == 200:
+                            pages = ex_resp.json().get("query", {{}}).get("pages", {{}})
+                            for p in pages.values():
+                                ex = str(p.get("extract", "")).strip()
+                                if ex:
+                                    snippet = ex[:600]
+                                    break
+                    if title:
+                        sources.append({{
+                            "source": "Wikipedia",
+                            "title": title,
+                            "url": f"https://en.wikipedia.org/wiki/{{title.replace(' ', '_')}}",
+                            "snippet": snippet[:450],
+                        }})
+        except Exception:
+            return []
+        return sources
+
+    def _call_neural_brains(
+        self,
+        message: str,
+        persona: str,
+        context_block: str,
+        history: list[dict[str, object]],
+    ) -> tuple[str, str]:
+        """Try Groq, Gemini, Ollama, and Pollinations neural LLMs with failover."""
+        global _LAST_POLL_TS
+        msgs = [{{"role": "system", "content": f"{{persona}}\\n\\nContext:\\n{{context_block}}"}}]
+        for turn in history[-6:]:
+            msgs.append({{"role": str(turn["role"]), "content": str(turn["content"])[:500]}})
+        msgs.append({{"role": "user", "content": message}})
+
+        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+        if groq_key:
+            try:
+                r = httpx.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={{"Authorization": f"Bearer {{groq_key}}", "Content-Type": "application/json"}},
+                    json={{"model": "llama-3.3-70b-versatile", "messages": msgs, "temperature": 0.4}},
+                    timeout=8.0,
+                )
+                r.raise_for_status()
+                txt = str(r.json()["choices"][0]["message"]["content"]).strip()
+                if txt:
+                    return txt, "Groq Llama-3.3-70B"
+            except Exception:
+                pass
+
+        gemini_key = (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")).strip()
+        if gemini_key:
+            try:
+                r = httpx.post(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                    params={{"key": gemini_key}},
+                    json={{
+                        "systemInstruction": {{"parts": [{{"text": msgs[0]["content"]}}]}},
+                        "contents": [{{"role": "user", "parts": [{{"text": message}}]}}],
+                    }},
+                    timeout=8.0,
+                )
+                r.raise_for_status()
+                txt = str(r.json()["candidates"][0]["content"]["parts"][0]["text"]).strip()
+                if txt:
+                    return txt, "Google Gemini 2.5 Flash"
+            except Exception:
+                pass
+
+        ollama_host = os.environ.get("OLLAMA_HOST", "").strip()
+        if ollama_host:
+            try:
+                r = httpx.post(
+                    f"{{ollama_host.rstrip('/')}}/api/chat",
+                    json={{"model": "qwen2.5-coder:1.5b", "stream": False, "messages": msgs}},
+                    timeout=3.0,
+                )
+                r.raise_for_status()
+                txt = str(r.json()["message"]["content"]).strip()
+                if txt:
+                    return txt, "Ollama Local AI"
+            except Exception:
+                pass
+
+        if not os.environ.get("AGENTOPS_DISABLE_PUBLIC_LLM") and (time.time() - _LAST_POLL_TS >= 46.0 or _LAST_POLL_TS == 0.0):
+            try:
+                _LAST_POLL_TS = time.time()
+                r = httpx.post(
+                    "https://text.pollinations.ai/openai",
+                    headers={{"Content-Type": "application/json"}},
+                    json={{"model": "openai", "messages": msgs}},
+                    timeout=8.0,
+                )
+                if r.status_code in {{402, 429}}:
+                    gr = httpx.get(f"https://text.pollinations.ai/{{quote((persona + ' Question: ' + message)[:450])}}", timeout=8.0)
+                    if gr.status_code == 200 and gr.text.strip():
+                        return gr.text.strip(), "Pollinations Cloud AI"
+                elif r.status_code == 200:
+                    txt = str(r.json()["choices"][0]["message"]["content"]).strip()
+                    if txt:
+                        return txt, "Pollinations Cloud AI"
+            except Exception:
+                pass
+
+        return "", ""
+
+    def _synthesize_web_rag_reply(
+        self,
+        message: str,
+        persona: str,
+        sources: list[dict[str, str]],
+    ) -> str:
+        """Synthesize a helpful grounded answer using live Wikipedia extracts and SQLite domain data."""
+        lower = message.lower().strip()
+        bp_prof = self.design_spec.get("brain_profile") or {{}}
+        bot_name = str(bp_prof.get("bot_name") or f"{{PROJECT_NAME}} AI")
+        records = self.store.list_records()
+
+        if any(w == lower or lower.startswith(w + " ") for w in ("hi", "hello", "hey", "greetings")):
+            welcome = str(bp_prof.get("welcome_message") or f"Hello! I am {{bot_name}} ({{TAGLINE}}).")
+            return f"{{welcome}} I currently track {{len(records)}} live SQLite records and can also look up real-world facts on Wikipedia. What would you like to explore?"
+
+        if any(w in lower for w in ("record", "database", "data", "stats", "status", "summary", "how many", "list", "top")):
+            kpis = self.store.compute_analytics()
+            top_items = "; ".join(f"{{r.label}} ({{getattr(r, PRIMARY_METRIC)}})" for r in records[:3])
+            return (
+                f"Here is the live {{PROJECT_NAME}} snapshot from SQLite ({{kpis.total_records}} total records, "
+                f"{{kpis.escalated_count}} high-priority items, average index {{getattr(kpis, 'avg_' + PRIMARY_METRIC)}}): "
+                f"{{top_items or 'No records yet.'}}"
+            )
+
+        if sources:
+            lead = sources[0]
+            more = f" Related reference: {{sources[1]['title']}}." if len(sources) > 1 else ""
+            return (
+                f"Based on live Wikipedia knowledge on **{{lead['title']}}**: {{lead['snippet']}}{{more}}\\n\\n"
+                f"In the context of **{{PROJECT_NAME}}** ({{TAGLINE}}), you can apply this directly using our live workspace or ask follow-up questions."
+            )
+
+        facts = bp_prof.get("knowledge_facts") or []
+        fact_line = f" Key domain insight: {{facts[0]}}" if isinstance(facts, list) and facts else ""
+        return (
+            f"As {{bot_name}} ({{TAGLINE}}), I analyzed your question: '{{message[:120]}}'.{{fact_line}} "
+            f"We currently have {{len(records)}} persisted SQLite entries ready for comparison — feel free to add a free Groq/Gemini key in Settings for full generative brainstorming."
+        )
+
+    def chat(
+        self,
+        message: str,
+        session_id: str = "default",
+        system_persona: str = "",
+        use_web_search: bool = True,
+    ) -> dict[str, object]:
+        """Run AI reasoning + optional live Web-RAG over user message and persist turns to SQLite."""
+        history = self.get_history(session_id)
+        self._save_turn(session_id, "user", message, "user-input", [])
+
+        bp_prof = self.design_spec.get("brain_profile") or {{}}
+        persona = system_persona.strip() or str(
+            bp_prof.get("system_persona")
+            or f"You are an intelligent domain assistant for {{PROJECT_NAME}}: {{TAGLINE}}. Answer clearly and helpfully."
+        )
+
+        sources: list[dict[str, str]] = []
+        if use_web_search and not os.environ.get("AGENTOPS_DISABLE_PUBLIC_LLM"):
+            sources = self._search_wikipedia_rag(message)
+        if not sources:
+            baked = self.design_spec.get("live_sources") or []
+            if isinstance(baked, list):
+                sources = [dict(s) for s in baked[:2] if isinstance(s, dict)]
+
+        records = self.store.list_records()[:4]
+        rec_summary = "\\n".join(f"- {{r.label}} ({{PRIMARY_METRIC}}={{getattr(r, PRIMARY_METRIC)}})" for r in records)
+        src_summary = "\\n".join(f"- [{{s.get('source','')}}] {{s.get('title','')}}: {{s.get('snippet','')}}" for s in sources)
+        context_block = f"App: {{PROJECT_NAME}} ({{TAGLINE}})\\nSQLite Data:\\n{{rec_summary}}\\nWeb Knowledge:\\n{{src_summary}}"
+
+        reply, brain_used = self._call_neural_brains(message, persona, context_block, history)
+        if not reply:
+            reply = self._synthesize_web_rag_reply(message, persona, sources)
+            brain_used = "Live Wikipedia Web-RAG + Domain Brain" if any(s.get("source") == "Wikipedia" for s in sources) else "Local Knowledge & SQLite Brain"
+
+        self._save_turn(session_id, "assistant", reply, brain_used, sources)
+        return {{
+            "reply": reply,
+            "brain_used": brain_used,
+            "sources": sources,
+            "history": self.get_history(session_id),
+        }}
 '''
 
         # 11. src/<pkg>/api.py
@@ -996,10 +1309,11 @@ from {pkg}.engine import (
     PRIMARY_METRIC,
     PROJECT_NAME,
     TAGLINE,
+    AppBrain,
     DomainStore,
 )
 from {pkg}.models import (
-    {sorted_models_import},
+    {api_models_import},
 )
 
 app = FastAPI(title=PROJECT_NAME, description=TAGLINE, version="0.1.0")
@@ -1007,6 +1321,7 @@ STORE = DomainStore()
 FIELD_META = {field_meta_json}
 SIM_PRESETS = {sim_presets_json}
 DESIGN_SPEC: dict[str, object] = {effective_design_spec!r}
+BRAIN = AppBrain(STORE, DESIGN_SPEC)
 UI_HTML = {rendered_html!r}
 
 
@@ -1020,6 +1335,7 @@ def health() -> dict[str, object]:
         "storage": "sqlite-wal",
         "records": len(STORE.list_records()),
         "primary_metric": PRIMARY_METRIC,
+        "brain": "multi-llm-and-web-rag",
     }}
 
 
@@ -1039,8 +1355,26 @@ def get_meta() -> dict[str, object]:
 
 @app.get("/design-spec")
 def get_design_spec() -> dict[str, object]:
-    """Return approved agent design specification and Founder choices."""
+    """Return approved agent design specification, brain profile, and Founder choices."""
     return DESIGN_SPEC
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+def chat_with_brain(req: ChatRequest) -> ChatResponse:
+    """Ask the app's AI + Web-RAG brain a question and persist the multi-turn history."""
+    out = BRAIN.chat(
+        message=req.message,
+        session_id=req.session_id,
+        system_persona=req.system_persona,
+        use_web_search=req.use_web_search,
+    )
+    return ChatResponse(**out)
+
+
+@app.get("/api/chat/history")
+def get_chat_history(session_id: str = "default") -> dict[str, object]:
+    """Return persisted multi-turn chat history for a session."""
+    return {{"session_id": session_id, "history": BRAIN.get_history(session_id)}}
 
 
 @app.get("/api/items", response_model=list[{entity.name}Record])

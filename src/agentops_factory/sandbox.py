@@ -119,6 +119,25 @@ def load_generated_app(workspace_dir: Path, package_slug: str) -> Any:
                 sys.path.pop(0)
 
 
+def _sync_factory_llm_env() -> None:
+    try:
+        from agentops_factory.database import get_db
+
+        cfgs = get_db().get_llm_configs(include_raw_secrets=True)
+        mapping = {
+            "groq-cloud": ("GROQ_API_KEY", "api_key"),
+            "google-gemini": ("GEMINI_API_KEY", "api_key"),
+            "openai": ("OPENAI_API_KEY", "api_key"),
+            "ollama-local": ("OLLAMA_HOST", "base_url"),
+        }
+        for pid, (env_name, field) in mapping.items():
+            val = str((cfgs.get(pid) or {}).get(field, "")).strip()
+            if val:
+                os.environ[env_name] = val
+    except Exception:
+        pass
+
+
 def invoke_generated_endpoint(
     workspace_dir: Path,
     package_slug: str,
@@ -127,6 +146,7 @@ def invoke_generated_endpoint(
     payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute an HTTP call against a generated application via FastAPI TestClient."""
+    _sync_factory_llm_env()
     app = load_generated_app(workspace_dir, package_slug)
     clean_method = method.upper().strip()
     clean_path = path if path.startswith("/") else f"/{path}"

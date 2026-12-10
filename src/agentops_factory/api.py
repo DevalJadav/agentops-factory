@@ -55,7 +55,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="AgentOps Enterprise Software Factory",
     description="Autonomous AI Software Company: Director Kickoff Meetings, Founder Q&A, Microsoft Teams Channels/DMs, Multi-LLM Failover & Custom Web Apps",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -72,7 +72,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "agentops-factory",
-        "version": "0.5.0",
+        "version": "0.6.0",
         "package_version": __version__,
         "agents": 7,
         "mcp_tools": len(list_mcp_tools()),

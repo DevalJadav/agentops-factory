@@ -205,7 +205,7 @@ def evaluate_generated_app(
         s_seed += 8
 
     # 4. Interactive workflow depth (20 pts)
-    required_hooks = ("/api/items", "/api/analytics", "/api/simulate", "/design-spec")
+    required_hooks = ("/api/items", "/api/chat", "/api/analytics", "/api/simulate", "/design-spec")
     hook_hits = sum(1 for h in required_hooks if h in html_content)
     s_depth = int((hook_hits / len(required_hooks)) * 20)
 
@@ -233,3 +233,70 @@ def evaluate_generated_app(
             f"entity=`{blueprint.entity.name}`, web_sources={len(sources)}, pytest={'PASS' if test_passed else 'FAIL'}."
         ),
     }
+
+
+def synthesize_project_brain_profile(
+    idea: str,
+    project_name: str,
+    app_mode: str,
+    research: dict[str, Any],
+    llm_provider: str = "auto",
+) -> dict[str, Any]:
+    """Use LLM + internet research to build an embedded AI Brain persona, knowledge facts & starter prompts."""
+    from agentops_factory.llm_gateway import _extract_json_block, generate_with_llm
+
+    keywords = research.get("domain_keywords") or _extract_keywords(idea)
+    k0 = keywords[0].capitalize() if keywords else project_name
+    k1 = keywords[1].capitalize() if len(keywords) > 1 else "workflow"
+    sources = research.get("live_sources") or []
+    src_facts = [f"{s.get('title', '')}: {s.get('snippet', '')[:160]}" for s in sources[:3] if s.get("snippet")]
+    src_titles = [str(s.get("title", "")).strip() for s in sources[:3] if s.get("title")]
+
+    profile: dict[str, Any] = {
+        "bot_name": f"{project_name} AI",
+        "system_persona": (
+            f"You are {project_name} AI, a specialized assistant for `{idea[:140]}`. "
+            "Use live Wikipedia knowledge, SQLite workspace data, and domain best practices to answer clearly and practically."
+        ),
+        "welcome_message": (
+            f"Hi! I'm {project_name} AI — trained on your project brief ({idea[:110]}) with live Web-RAG search enabled."
+        ),
+        "starter_prompts": [
+            f"Explain core concepts of {k0} and {k1} for {project_name}",
+            f"Show a summary of the current {project_name} database records",
+            f"Recommend a step-by-step workflow to get the best results from {project_name}",
+            f"Compare top open-source approaches for {src_titles[0] if src_titles else k0}",
+        ],
+        "knowledge_facts": src_facts or [f"{project_name} specializes in {idea[:120]}."],
+        "synthesized_by": "research-domain-synthesizer",
+    }
+
+    if llm_provider != "local-ast-synthesizer":
+        src_hint = "\n".join(f"- {x}" for x in src_facts)
+        llm = generate_with_llm(
+            prompt=(
+                f"Create a tailored AI assistant brain config for `{project_name}` (idea: `{idea}`, mode: `{app_mode}`).\n"
+                f"Web research:\n{src_hint}\n\n"
+                "Return ONLY compact JSON with keys: bot_name, system_persona, welcome_message, "
+                "starter_prompts (array of 4 short user questions), knowledge_facts (array of 3 concise facts)."
+            ),
+            system_prompt="Return valid compact JSON only.",
+            provider_id=llm_provider,
+            timeout_s=6.0,
+        )
+        parsed = _extract_json_block(str(llm.get("text", ""))) if llm.get("live_neural_llm") else None
+        if parsed:
+            if isinstance(parsed.get("bot_name"), str) and len(parsed["bot_name"]) >= 2:
+                profile["bot_name"] = parsed["bot_name"][:40]
+            if isinstance(parsed.get("system_persona"), str) and len(parsed["system_persona"]) > 10:
+                profile["system_persona"] = parsed["system_persona"][:400]
+            if isinstance(parsed.get("welcome_message"), str) and len(parsed["welcome_message"]) > 10:
+                profile["welcome_message"] = parsed["welcome_message"][:240]
+            if isinstance(parsed.get("starter_prompts"), list) and len(parsed["starter_prompts"]) >= 2:
+                profile["starter_prompts"] = [str(p)[:140] for p in parsed["starter_prompts"][:4]]
+            if isinstance(parsed.get("knowledge_facts"), list) and parsed["knowledge_facts"]:
+                profile["knowledge_facts"] = [str(f)[:200] for f in parsed["knowledge_facts"][:3]]
+            profile["synthesized_by"] = str(llm.get("provider_used", "neural-llm"))
+
+    return profile
+

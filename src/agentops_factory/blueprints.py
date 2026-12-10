@@ -610,7 +610,12 @@ def extract_blueprint_from_idea(
     is_legacy_clinical = any(k in lower for k in ["fhir", "sepsis", "spo2", "vitals", "triage"])
     is_legacy_waf = any(k in lower for k in ["firewall", "jailbreak", "prompt injection", "token quota"])
 
-    if any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "teach", "learn", "plant", "bookshop", "rental"]):
+    if not is_legacy_waf and any(k in lower for k in ["chatbot", "assistant", "copilot", "rag", "tutor", "mentor", "advisor", "ai bot"]):
+        pass  # Fall through cleanly past ecommerce/game/crm to custom-ai-assistant or check explicitly below
+    if (
+        not any(k in lower for k in ["chatbot", "assistant", "copilot", "rag", "tutor", "mentor", "advisor", "ai bot"])
+        and any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "plant", "bookshop", "rental"])
+    ):
         t0, t1 = terms[0], terms[1] if len(terms) > 1 else "Credit"
         base = BlueprintSpec(
             blueprint_id="custom-marketplace-exchange",

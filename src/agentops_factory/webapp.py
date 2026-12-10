@@ -71,7 +71,7 @@ def render_factory_ide() -> str:
 <body>
 <header>
   <div>
-    <h1>🏢 AgentOps Enterprise Software Factory <span class="badge">v0.5.0 Teams</span></h1>
+    <h1>🏢 AgentOps Enterprise Software Factory <span class="badge">v0.6.0 Teams</span></h1>
     <div class="sub">Live Internet Research · Director Kickoff Meetings · Founder Q&amp;A · Multi-Team Parallel Delivery</div>
   </div>
   <div class="hdrRight">

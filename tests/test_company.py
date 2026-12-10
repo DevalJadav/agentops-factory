@@ -254,3 +254,60 @@ def test_web_research_bespoke_entities_and_quality_eval() -> None:
     assert ev["overall_score"] >= 95
     assert ev["grade"] == "A+"
 
+
+def test_chatbot_app_has_own_brain_and_chatgpt_ui() -> None:
+    ko = client.post(
+        "/api/company/projects/kickoff",
+        json={
+            "projects": [{"project_name": "PyTutorBot", "idea": "Build a chatbot application for Python and AI learning"}],
+            "llm_provider": "local-ast-synthesizer",
+        },
+    )
+    assert ko.status_code == 200
+    proj = ko.json()["projects"][0]
+    assert proj["app_mode"] == "ai_copilot_studio"
+
+    ans = client.post(
+        f"/api/company/projects/{proj['project_id']}/answer",
+        json={"use_recommendations": True, "llm_provider": "local-ast-synthesizer"},
+    )
+    assert ans.status_code == 200
+    built = ans.json()
+    assert built["status"] == "DONE"
+    assert built["evaluation_report"]["overall_score"] >= 90
+
+    # Verify full-screen ChatGPT/Claude-style chatbot UI (no 4-KPI dashboard strip)
+    prev = client.get(f"/api/builds/{proj['project_id']}/preview").text
+    assert "chatbotShell" in prev
+    assert "personaInput" in prev
+    assert "webSearchChk" in prev
+    assert "/api/chat" in prev
+    assert 'class="kpis"' not in prev
+
+    # Test real multi-turn conversational /api/chat endpoint & SQLite persistence
+    c1 = client.post(
+        f"/api/builds/{proj['project_id']}/try-endpoint",
+        json={"method": "POST", "path": "/api/chat", "payload": {"message": "Hello!", "session_id": "t1", "use_web_search": False}},
+    )
+    assert c1.status_code == 200
+    r1 = c1.json()["response"]
+    assert "PyTutorBot" in r1["reply"]
+    assert r1["brain_used"]
+
+    c2 = client.post(
+        f"/api/builds/{proj['project_id']}/try-endpoint",
+        json={"method": "POST", "path": "/api/chat", "payload": {"message": "Show me current workspace records summary", "session_id": "t1", "use_web_search": False}},
+    )
+    assert c2.status_code == 200
+    r2 = c2.json()["response"]
+    assert "SQLite" in r2["reply"]
+    assert "Guardrail Index:" not in r2["reply"]
+
+    hist = client.post(
+        f"/api/builds/{proj['project_id']}/try-endpoint",
+        json={"method": "GET", "path": "/api/chat/history?session_id=t1"},
+    )
+    assert hist.status_code == 200
+    assert len(hist.json()["response"]["history"]) == 4
+
+

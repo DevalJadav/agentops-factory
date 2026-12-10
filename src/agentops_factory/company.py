@@ -19,7 +19,11 @@ from agentops_factory.blueprints import extract_blueprint_from_idea
 from agentops_factory.database import get_db
 from agentops_factory.llm_gateway import generate_with_llm
 from agentops_factory.models import FactoryBuildRequest, LaunchProjectSpec
-from agentops_factory.web_research import evaluate_generated_app, run_internet_research
+from agentops_factory.web_research import (
+    evaluate_generated_app,
+    run_internet_research,
+    synthesize_project_brain_profile,
+)
 
 COMPANY_DIRECTOR: dict[str, str] = {
     "agent_id": "director-1",
@@ -356,8 +360,16 @@ class VirtualSoftwareCompany:
             project_name=project,
             allow_network=(llm_provider != "local-ast-synthesizer"),
         )
+        brain_profile = synthesize_project_brain_profile(
+            idea=spec.idea,
+            project_name=project,
+            app_mode=archetype["app_mode"],
+            research=research,
+            llm_provider=llm_provider,
+        )
         questions = self._build_kickoff_questions(project, spec.idea, archetype)
         design_spec = default_design_spec_for_idea(spec.idea, archetype=archetype, research=research)
+        design_spec["brain_profile"] = brain_profile
 
         # Hold Director-led Kickoff Meeting in #meeting-room
         self._say(

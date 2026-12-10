@@ -181,13 +181,15 @@ def detect_app_archetype(idea: str, explicit: str | None = None) -> dict[str, An
     if explicit and explicit in ARCHETYPE_CATALOG:
         return ARCHETYPE_CATALOG[explicit]
     lower = idea.lower()
-    if any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "retail", "food", "delivery", "fashion", "bookshop", "teach", "learn"]):
+    if any(k in lower for k in ["chatbot", "assistant", "copilot", "rag", "tutor", "mentor", "advisor", "ai bot"]):
+        return ARCHETYPE_CATALOG["ai_assistant"]
+    if any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "retail", "food", "delivery", "fashion", "bookshop"]):
         return ARCHETYPE_CATALOG["ecommerce"]
     if any(k in lower for k in ["game", "quiz", "trivia", "arcade", "puzzle", "battle", "chess", "leaderboard", "play", "rpg", "tournament"]):
         return ARCHETYPE_CATALOG["game_arena"]
     if any(k in lower for k in ["crm", "kanban", "sales", "lead", "deal", "pipeline", "churn", "client", "agency", "recruit", "hiring", "hr", "support", "ticket"]):
         return ARCHETYPE_CATALOG["crm_kanban"]
-    if any(k in lower for k in ["chatbot", "assistant", "tutor", "copilot", "rag", "knowledge", "study", "mentor", "coach", "advisor", "chat"]):
+    if any(k in lower for k in ["study", "coach", "chat", "knowledge"]):
         return ARCHETYPE_CATALOG["ai_assistant"]
     if any(k in lower for k in ["tracker", "habit", "fitness", "workout", "budget", "expense", "planner", "booking", "calendar", "hotel", "clinic", "appointment", "queue"]):
         return ARCHETYPE_CATALOG["tracker_planner"]
@@ -221,13 +223,16 @@ def default_design_spec_for_idea(
         "nav_tabs": list(arch["default_tabs"]),
         "core_modules": [
             "Clean Architecture Domain Engine (SQLite 3 WAL)",
+            "Embedded Multi-LLM + Wikipedia Web-RAG AppBrain (/api/chat)",
             str(arch["title"]),
-            "Interactive REST + Scenario Stress Simulator",
         ],
         "db_tables": [
             {"name": "domain_records", "purpose": "Primary persisted domain entities, scores, status & factor JSON"},
+            {"name": "chat_messages", "purpose": "Multi-turn AI conversation history, brain attribution & web sources"},
         ],
         "api_contracts": [
+            {"method": "POST", "path": "/api/chat", "summary": "Embedded AI + Live Web-RAG Brain multi-turn chat"},
+            {"method": "GET", "path": "/api/chat/history", "summary": "Persisted conversation turns per session"},
             {"method": "GET", "path": "/api/meta", "summary": "Dynamic UI schema & domain field metadata"},
             {"method": "GET", "path": "/api/items", "summary": "List persisted SQLite records"},
             {"method": "POST", "path": "/api/items", "summary": "Score, validate & store new record"},
@@ -237,7 +242,7 @@ def default_design_spec_for_idea(
         ],
         "founder_decisions": decisions,
         "architecture_summary": f"Custom `{profile['layout_shell']}` (`{app_mode}`) interface grounded in live web research for `{idea[:90]}`.",
-        "ux_wireframe_notes": f"Structural shell `{profile['layout_shell']}` with `{palette}` palette and domain-specific KPI strips.",
+        "ux_wireframe_notes": f"Structural shell `{profile['layout_shell']}` with `{palette}` palette and embedded AI Brain.",
     }
 
 
@@ -407,11 +412,263 @@ def _mode_workspace_html(app_mode: str) -> str:
     </div>"""
 
 
+def _build_chatbot_app_html(
+    archetype: dict[str, Any],
+    spec: dict[str, Any],
+    pal: dict[str, str],
+    layout_shell: str,
+    palette_id: str,
+) -> str:
+    """Return a dedicated ChatGPT/Claude-style full-screen conversational chatbot web application."""
+    spec_json_safe = json.dumps(spec).replace("</", "<\\/")
+    raw = '''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>__PROJECT_NAME__ — AI Brain &amp; Web-RAG Chatbot</title>
+<style>
+  :root { --bg:__PAL_BG__; --panel:__PAL_PANEL__; --card:__PAL_CARD__; --border:__PAL_BORDER__; --text:__PAL_TEXT__; --muted:__PAL_MUTED__; --accent:__PAL_ACCENT__; --accent2:__PAL_ACCENT2__; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; overflow:hidden; }
+  aside { width:290px; background:var(--panel); border-right:1px solid var(--border); display:flex; flex-direction:column; padding:14px; gap:12px; overflow-y:auto; flex-shrink:0; }
+  .botBrand { display:flex; align-items:center; gap:10px; padding:10px; background:var(--card); border:1px solid var(--border); border-radius:12px; }
+  .botAv { width:38px; height:38px; border-radius:10px; background:var(--accent); display:flex; align-items:center; justify-content:center; font-size:20px; }
+  .badge { display:inline-block; background:rgba(6,182,212,0.16); color:var(--text); border:1px solid var(--accent); padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; }
+  .btn { background:var(--accent); color:#fff; border:none; padding:9px 12px; border-radius:8px; font-weight:600; cursor:pointer; font-size:12.5px; }
+  .btn.sec { background:var(--card); border:1px solid var(--border); color:var(--text); }
+  .btn:disabled { opacity:.55; cursor:wait; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; height:100vh; }
+  header { padding:12px 18px; border-bottom:1px solid var(--border); background:var(--panel); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  #chatStream { flex:1; overflow-y:auto; padding:18px 24px; display:flex; flex-direction:column; gap:14px; }
+  .welcomeHero { max-width:740px; margin:20px auto; text-align:center; padding:20px; background:var(--panel); border:1px solid var(--border); border-radius:16px; }
+  .starterGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; text-align:left; }
+  .starterBtn { background:var(--card); border:1px solid var(--border); color:var(--text); padding:11px 13px; border-radius:10px; cursor:pointer; font-size:12.5px; line-height:1.4; }
+  .starterBtn:hover { border-color:var(--accent2); }
+  .turn { display:flex; gap:12px; max-width:820px; width:100%; }
+  .turn.user { margin-left:auto; flex-direction:row-reverse; }
+  .tAv { width:34px; height:34px; border-radius:10px; background:var(--card); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0; }
+  .tBub { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:11px 15px; line-height:1.5; font-size:13.5px; white-space:pre-wrap; }
+  .turn.user .tBub { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .citBox { margin-top:8px; padding-top:6px; border-top:1px solid var(--border); font-size:11.5px; color:var(--muted); display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .citLink { color:var(--accent2); text-decoration:none; border:1px solid var(--border); padding:2px 7px; border-radius:6px; }
+  .composerWrap { padding:12px 24px 16px; border-top:1px solid var(--border); background:var(--panel); }
+  .composerBar { max-width:820px; margin:0 auto; display:flex; gap:10px; align-items:flex-end; }
+  textarea, input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:10px 12px; font-family:inherit; font-size:13.5px; resize:none; }
+  .sub { font-size:11.5px; color:var(--muted); }
+  .inspBg { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:50; align-items:center; justify-content:center; padding:16px; }
+  .inspBg.open { display:flex; }
+  .inspBox { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px; width:min(860px,100%); max-height:88vh; overflow:auto; }
+  @media (max-width:780px) { body { flex-direction:column; } aside { width:100%; max-height:190px; } .starterGrid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body class="__LAYOUT_SHELL__ chatbotShell">
+  <aside>
+    <div class="botBrand">
+      <div class="botAv">🤖</div>
+      <div>
+        <div style="font-weight:700;font-size:14px;" id="botNameHdr">__PROJECT_NAME__ AI</div>
+        <div class="sub">Embedded Neural + Web-RAG</div>
+      </div>
+    </div>
+    <button type="button" class="btn" onclick="newSession()">＋ New Conversation</button>
+    <div>
+      <label class="sub" style="display:block;margin-bottom:4px;">System Persona / Brain Instructions</label>
+      <textarea id="personaInput" rows="4" style="font-size:12px;"></textarea>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;">
+      <input type="checkbox" id="webSearchChk" checked style="width:auto;"> 🌐 Live Wikipedia Web-RAG
+    </label>
+    <div style="flex:1;overflow:auto;">
+      <div class="sub" style="font-weight:700;margin-bottom:6px;">Researched Knowledge Base</div>
+      <div id="kbFacts" class="sub" style="line-height:1.45;"></div>
+    </div>
+    <button type="button" class="btn sec" onclick="openInspector()">⚙️ Data, Sim &amp; API Inspector</button>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <b style="font-size:16px;">__PROJECT_NAME__</b>
+        <span class="sub" style="margin-left:8px;">__TAGLINE__</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="badge">__ARCHETYPE_BADGE__</span>
+        <span class="badge">Palette: __PALETTE_ID__</span>
+        <span class="badge" id="lastBrainBadge">Brain Ready</span>
+      </div>
+    </header>
+
+    <div id="chatStream"></div>
+
+    <div class="composerWrap">
+      <div class="composerBar">
+        <textarea id="chatBox" rows="2" placeholder="Ask __PROJECT_NAME__ AI anything (press Enter to send)..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+        <button type="button" class="btn" id="sendBtn" onclick="sendChat()" style="height:44px;white-space:nowrap;">Send ↗</button>
+      </div>
+    </div>
+  </main>
+
+  <div id="inspModal" class="inspBg">
+    <div class="inspBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">⚙️ SQLite Memory, Records &amp; Architecture Inspector</h3>
+        <button type="button" class="btn sec" onclick="document.getElementById('inspModal').classList.remove('open')">✕ Close</button>
+      </div>
+      <div id="inspBody" class="sub">Loading backend endpoints...</div>
+    </div>
+  </div>
+
+<script id="design-spec-json" type="application/json">__DESIGN_SPEC_JSON__</script>
+<script>
+const APP_MODE = __APP_MODE_JSON__;
+let DESIGN_SPEC = JSON.parse(document.getElementById("design-spec-json").textContent || "{}");
+let SESSION_ID = "default";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+
+async function apiCall(path, method = "GET", payload = null) {
+  if (window.__FACTORY_PROXY_URL) {
+    const r = await fetch(window.__FACTORY_PROXY_URL, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ method, path, payload })
+    });
+    return (await r.json()).response;
+  }
+  const opts = { method, headers: { "Content-Type": "application/json" } };
+  if (payload !== null) opts.body = JSON.stringify(payload);
+  return await (await fetch(path, opts)).json();
+}
+
+function initSidebar() {
+  const bp = DESIGN_SPEC.brain_profile || {};
+  document.getElementById("botNameHdr").textContent = bp.bot_name || "__PROJECT_NAME__ AI";
+  document.getElementById("personaInput").value = bp.system_persona || "";
+  const facts = bp.knowledge_facts || [];
+  const srcs = DESIGN_SPEC.live_sources || [];
+  document.getElementById("kbFacts").innerHTML =
+    facts.map(f => `<div style="margin-bottom:6px;">• ${esc(f)}</div>`).join("") +
+    srcs.map(s => `<div style="margin-top:4px;"><a class="citLink" href="${esc(s.url)}" target="_blank">${esc(s.source)}: ${esc(s.title)}</a></div>`).join("");
+}
+
+function renderHistory(history) {
+  const box = document.getElementById("chatStream");
+  const bp = DESIGN_SPEC.brain_profile || {};
+  if (!history || !history.length) {
+    const starters = bp.starter_prompts || [
+      "What can you help me with inside __PROJECT_NAME__?",
+      "Show live workspace data and stats",
+      "Look up the latest background concepts for this domain",
+      "Suggest best practices to get started"
+    ];
+    box.innerHTML = `<div class="welcomeHero">
+      <div style="font-size:32px;margin-bottom:6px;">🤖</div>
+      <h2 style="margin:0 0 6px;">${esc(bp.bot_name || "__PROJECT_NAME__ AI")}</h2>
+      <div class="sub">${esc(bp.welcome_message || "__TAGLINE__")}</div>
+      <div class="starterGrid">${starters.map(q => `<button type="button" class="starterBtn" onclick="askStarter(${esc(JSON.stringify(q))})">💬 ${esc(q)}</button>`).join("")}</div>
+    </div>`;
+    return;
+  }
+  box.innerHTML = history.map(m => {
+    const isUser = m.role === "user";
+    const srcs = m.sources || [];
+    const cit = !isUser && (m.brain_used || srcs.length) ? `<div class="citBox">
+      <span>🧠 ${esc(m.brain_used || "AI Brain")}</span>
+      ${srcs.map(s => `<a class="citLink" href="${esc(s.url)}" target="_blank">${esc(s.source || "Web")}: ${esc(s.title)}</a>`).join("")}
+    </div>` : "";
+    return `<div class="turn ${isUser ? "user" : "bot"}">
+      <div class="tAv">${isUser ? "👤" : "🤖"}</div>
+      <div class="tBub">${esc(m.content)}${cit}</div>
+    </div>`;
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+
+async function askStarter(q) {
+  document.getElementById("chatBox").value = q;
+  await sendChat();
+}
+
+async function newSession() {
+  SESSION_ID = "chat_" + Date.now();
+  renderHistory([]);
+}
+
+async function sendChat() {
+  const inp = document.getElementById("chatBox");
+  const msg = (inp.value || "").trim();
+  if (!msg) return;
+  const btn = document.getElementById("sendBtn");
+  btn.disabled = true; inp.value = "";
+  const box = document.getElementById("chatStream");
+  if (box.querySelector(".welcomeHero")) box.innerHTML = "";
+  box.innerHTML += `<div class="turn user"><div class="tAv">👤</div><div class="tBub">${esc(msg)}</div></div>` +
+    `<div id="thinkingTurn" class="turn bot"><div class="tAv">🤖</div><div class="tBub">🧠 Thinking &amp; searching Wikipedia Web-RAG...</div></div>`;
+  box.scrollTop = box.scrollHeight;
+
+  const res = await apiCall("/api/chat", "POST", {
+    message: msg,
+    session_id: SESSION_ID,
+    system_persona: document.getElementById("personaInput").value,
+    use_web_search: document.getElementById("webSearchChk").checked
+  });
+  btn.disabled = false;
+  if (res && res.brain_used) {
+    document.getElementById("lastBrainBadge").textContent = "Brain: " + res.brain_used;
+    renderHistory(res.history || []);
+  }
+}
+
+async function openInspector() {
+  document.getElementById("inspModal").classList.add("open");
+  const [meta, items, kpis, sim] = await Promise.all([
+    apiCall("/api/meta"),
+    apiCall("/api/items"),
+    apiCall("/api/analytics"),
+    apiCall("/api/simulate", "POST", { intensity_multiplier: 1.4, threshold: __THRESHOLD__ })
+  ]);
+  const spec = await apiCall("/design-spec").catch(() => DESIGN_SPEC);
+  document.getElementById("inspBody").innerHTML = `
+    <p><b>Endpoints active:</b> <code>POST /api/chat</code> · <code>GET /api/chat/history</code> · <code>GET /api/items</code> · <code>GET /api/analytics</code> · <code>POST /api/simulate</code> · <code>GET /design-spec</code></p>
+    <pre style="white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;">Records (${(items||[]).length}): ${esc(JSON.stringify(kpis, null, 2))}\nSim: ${esc(JSON.stringify(sim, null, 2))}\nDesign: ${esc(JSON.stringify(spec.founder_decisions || {}, null, 2))}</pre>`;
+  _ = meta;
+}
+
+(async function boot() {
+  try {
+    const remote = await apiCall("/design-spec");
+    if (remote && remote.app_mode) DESIGN_SPEC = remote;
+  } catch (e) {}
+  initSidebar();
+  const hist = await apiCall("/api/chat/history?session_id=" + encodeURIComponent(SESSION_ID)).catch(() => ({ history: [] }));
+  renderHistory(hist.history || []);
+})();
+</script>
+</body>
+</html>'''
+    return (
+        raw
+        .replace("__PAL_BG__", pal["bg"])
+        .replace("__PAL_PANEL__", pal["panel"])
+        .replace("__PAL_CARD__", pal["card"])
+        .replace("__PAL_BORDER__", pal["border"])
+        .replace("__PAL_TEXT__", pal["text"])
+        .replace("__PAL_MUTED__", pal["muted"])
+        .replace("__PAL_ACCENT__", pal["accent"])
+        .replace("__PAL_ACCENT2__", pal["accent2"])
+        .replace("__PALETTE_ID__", palette_id)
+        .replace("__LAYOUT_SHELL__", layout_shell)
+        .replace("__ARCHETYPE_BADGE__", str(archetype["badge"]))
+        .replace("__DESIGN_SPEC_JSON__", spec_json_safe)
+        .replace("__APP_MODE_JSON__", json.dumps(str(spec.get("app_mode") or "ai_copilot_studio")))
+    )
+
+
 def build_archetype_html_template(
     archetype: dict[str, Any],
     design_spec: dict[str, Any] | None = None,
 ) -> str:
-    """Return a rich, multi-tab interactive web app shaped by live research, DesignSpec & Founder choices."""
+    """Return a rich, bespoke interactive web app shaped by live research, DesignSpec & embedded AppBrain."""
     spec = design_spec or default_design_spec_for_idea("", archetype=archetype)
     app_mode = str(spec.get("app_mode") or archetype.get("app_mode", "ops_command"))
     profile = get_mode_profile(app_mode)
@@ -428,6 +685,9 @@ def build_archetype_html_template(
         spec["status_labels"] = profile["status_labels"]
     if "layout_shell" not in spec:
         spec["layout_shell"] = layout_shell
+
+    if app_mode == "ai_copilot_studio":
+        return _build_chatbot_app_html(archetype, spec, pal, layout_shell, palette_id)
 
     mode_html = _mode_workspace_html(app_mode)
     spec_json_safe = json.dumps(spec).replace("</", "<\\/")
@@ -477,6 +737,9 @@ def build_archetype_html_template(
   .ESCALATE_HIGH { background:rgba(239,68,68,.18); color:#fca5a5; }
   .WATCH_MEDIUM { background:rgba(245,158,11,.18); color:#fcd34d; }
   .NOMINAL_ALLOW { background:rgba(16,185,129,.18); color:#6ee7b7; }
+  .aiFab { position:fixed; right:18px; bottom:18px; width:auto; z-index:40; padding:10px 16px; border-radius:999px; box-shadow:0 6px 22px rgba(0,0,0,0.45); }
+  .aiDrawer { display:none; position:fixed; right:18px; bottom:66px; width:360px; max-width:92vw; z-index:45; background:var(--panel); border:1px solid var(--accent); border-radius:14px; padding:12px; box-shadow:0 12px 30px rgba(0,0,0,0.6); }
+  .aiDrawer.open { display:block; }
 </style>
 </head>
 <body class="__LAYOUT_SHELL__">
@@ -541,6 +804,19 @@ def build_archetype_html_template(
   <section id="pane3" class="tabPane">
     <div class="card" id="archSpecBox"></div>
   </section>
+
+  <button type="button" class="aiFab" onclick="document.getElementById('aiDrawer').classList.toggle('open')">🤖 Ask __PROJECT_NAME__ AI</button>
+  <div id="aiDrawer" class="aiDrawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <b>🤖 __PROJECT_NAME__ AI Brain</b>
+      <button type="button" class="btnSm sec" onclick="document.getElementById('aiDrawer').classList.remove('open')">✕</button>
+    </div>
+    <div id="miniChatFeed" class="subBox" style="height:190px;overflow:auto;margin-bottom:8px;">Ask me anything about your data or the web!</div>
+    <div style="display:flex;gap:6px;">
+      <input id="miniChatIn" placeholder="Ask AI..." style="margin:0;flex:1;" onkeydown="if(event.key==='Enter')sendMiniChat()"/>
+      <button type="button" class="btnSm" onclick="sendMiniChat()">Ask</button>
+    </div>
+  </div>
 
 <script id="design-spec-json" type="application/json">__DESIGN_SPEC_JSON__</script>
 <script>
@@ -735,20 +1011,6 @@ function renderPrimaryMode() {
     if (ql) ql.innerHTML = ITEMS.slice(0, 5).map(x => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;"><span><b>${esc(x[idField])}</b> — ${esc(x.label)}</span><span class="pill ${x.status}">${esc(statusLabel(x.status))}</span></div>`).join("");
   }
 
-  else if (APP_MODE === "ai_copilot_studio") {
-    const th = document.getElementById("assistantThread");
-    if (th) {
-      th.innerHTML = ITEMS.slice(0, 6).reverse().map(x => `
-        <div style="margin-bottom:8px;">
-          <div style="font-weight:600;color:var(--accent2);">👤 Prompt: ${esc(x.label)}</div>
-          <div class="muted">🤖 Guardrail Index: <b>${x[mKey]}</b> (${esc(statusLabel(x.status))})</div>
-        </div>`).join("");
-      th.scrollTop = 1e9;
-    }
-    const st = document.getElementById("assistantStats");
-    if (st) st.innerHTML = sorted.slice(0, 4).map(x => `<div class="subBox" style="margin-bottom:6px;"><b>${esc(x[idField])}</b>: ${esc(x.label)} <span class="pill ${x.status}">${x[mKey]}</span></div>`).join("");
-  }
-
   else {
     const rb = document.getElementById("radarBars");
     if (rb && ITEMS.length) {
@@ -789,6 +1051,20 @@ function renderArchTab() {
       <div class="subBox"><b>👑 Approved Founder Choices</b><ul>${decHtml}</ul></div>
       <div class="subBox"><b>⚡ REST API Contracts</b><ul>${apiHtml}</ul></div>
     </div>`;
+}
+
+async function sendMiniChat() {
+  const inp = document.getElementById("miniChatIn");
+  const msg = (inp.value || "").trim();
+  if (!msg) return;
+  inp.value = "";
+  const feed = document.getElementById("miniChatFeed");
+  feed.innerHTML += `<div style="margin-top:6px;"><b>You:</b> ${esc(msg)}</div><div class="muted" id="miniWait">Thinking...</div>`;
+  feed.scrollTop = feed.scrollHeight;
+  const r = await apiCall("/api/chat", "POST", { message: msg, session_id: "drawer", use_web_search: true });
+  document.getElementById("miniWait")?.remove();
+  feed.innerHTML += `<div style="margin-top:4px;color:var(--accent2);"><b>AI (${esc(r.brain_used || "")}):</b> ${esc(r.reply || "")}</div>`;
+  feed.scrollTop = feed.scrollHeight;
 }
 
 async function quickSubmit(lbl, val, mult) {
@@ -838,16 +1114,6 @@ async function commitArenaRun() {
   arenaPoints = 0; arenaCombo = 1; arenaRound = 0;
   document.getElementById("arenaScorePill").textContent = "Score: 0 pts";
   document.getElementById("arenaComboPill").textContent = "Combo: x1 • Round 0/5";
-}
-async function runPlaybook(promptText) {
-  document.getElementById("chatPrompt").value = promptText;
-  await sendAssistantChat();
-}
-async function sendAssistantChat() {
-  const inp = document.getElementById("chatPrompt");
-  const txt = (inp ? inp.value.trim() : "") || "Routine AI diagnostic check";
-  await quickSubmit(txt.slice(0, 64), txt.length * 160, Math.max(1, txt.split(" ").length));
-  if (inp) inp.value = "";
 }
 async function runSim(mult, thresh) {
   const res = await apiCall("/api/simulate", "POST", { intensity_multiplier: mult, threshold: thresh });
