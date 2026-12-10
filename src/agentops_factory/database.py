@@ -116,9 +116,12 @@ CREATE TABLE IF NOT EXISTS war_room_messages (
     avatar TEXT NOT NULL,
     message TEXT NOT NULL,
     artifact_badge TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'general',
+    recipient TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_war_room_build ON war_room_messages(build_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_war_room_channel ON war_room_messages(build_id, channel, created_at);
 """
 
 _SEED_MEMORIES = [
@@ -208,6 +211,14 @@ class FactoryDatabase:
     def _init_schema(self) -> None:
         with self._lock, self._connect() as conn:
             conn.executescript(_SCHEMA_SQL)
+            for col_sql in (
+                "ALTER TABLE war_room_messages ADD COLUMN channel TEXT NOT NULL DEFAULT 'general'",
+                "ALTER TABLE war_room_messages ADD COLUMN recipient TEXT NOT NULL DEFAULT ''",
+            ):
+                try:
+                    conn.execute(col_sql)
+                except sqlite3.OperationalError:
+                    pass
             count = conn.execute("SELECT COUNT(*) FROM agent_memories").fetchone()[0]
             if count == 0:
                 now = datetime.now(UTC).isoformat()
@@ -620,6 +631,8 @@ class FactoryDatabase:
         avatar: str,
         message: str,
         artifact_badge: str = "",
+        channel: str = "general",
+        recipient: str = "",
     ) -> dict[str, Any]:
         msg_id = f"msg_{uuid.uuid4().hex[:10]}"
         now = datetime.now(UTC).isoformat()
@@ -627,10 +640,24 @@ class FactoryDatabase:
             conn.execute(
                 """
                 INSERT INTO war_room_messages
-                (msg_id, build_id, project_name, agent_id, agent_name, role, department, avatar, message, artifact_badge, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (msg_id, build_id, project_name, agent_id, agent_name, role, department, avatar, message, artifact_badge, channel, recipient, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (msg_id, build_id, project_name, agent_id, agent_name, role, department, avatar, message, artifact_badge, now),
+                (
+                    msg_id,
+                    build_id,
+                    project_name,
+                    agent_id,
+                    agent_name,
+                    role,
+                    department,
+                    avatar,
+                    message,
+                    artifact_badge,
+                    channel or "general",
+                    recipient or "",
+                    now,
+                ),
             )
             conn.commit()
         return {
@@ -644,15 +671,31 @@ class FactoryDatabase:
             "avatar": avatar,
             "message": message,
             "artifact_badge": artifact_badge,
+            "channel": channel or "general",
+            "recipient": recipient or "",
             "created_at": now,
         }
 
-    def list_war_room_messages(self, build_id: str | None = None, limit: int = 80) -> list[dict[str, Any]]:
+    def list_war_room_messages(
+        self,
+        build_id: str | None = None,
+        channel: str | None = None,
+        limit: int = 150,
+    ) -> list[dict[str, Any]]:
         with self._lock, self._connect() as conn:
+            clauses: list[str] = []
+            params: list[Any] = []
             if build_id:
+                clauses.append("build_id = ?")
+                params.append(build_id)
+            if channel:
+                clauses.append("channel = ?")
+                params.append(channel)
+            where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+            if build_id or channel:
                 rows = conn.execute(
-                    "SELECT * FROM war_room_messages WHERE build_id = ? ORDER BY created_at ASC, rowid ASC LIMIT ?",
-                    (build_id, limit),
+                    f"SELECT * FROM (SELECT * FROM war_room_messages {where_sql} ORDER BY created_at DESC, rowid DESC LIMIT ?) sub ORDER BY created_at ASC, rowid ASC",
+                    (*params, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(

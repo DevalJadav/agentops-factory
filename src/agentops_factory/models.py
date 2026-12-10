@@ -155,6 +155,37 @@ class DORAMetrics(BaseModel):
     elite_tier: bool
 
 
+class FounderQuestionOption(BaseModel):
+    option_id: str
+    label: str
+    is_recommended: bool = False
+    rationale: str = ""
+
+
+class FounderQuestion(BaseModel):
+    question_id: str
+    category: str
+    asked_by: str
+    asked_by_role: str
+    avatar: str
+    question: str
+    options: list[FounderQuestionOption]
+    recommended_option_id: str
+    selected_option_id: str | None = None
+
+
+class AgentDesignSpec(BaseModel):
+    app_mode: str = "analytics_dashboard"
+    theme_palette: str = "indigo_glass"
+    nav_tabs: list[str] = Field(default_factory=list)
+    core_modules: list[str] = Field(default_factory=list)
+    db_tables: list[dict[str, Any]] = Field(default_factory=list)
+    api_contracts: list[dict[str, str]] = Field(default_factory=list)
+    founder_decisions: dict[str, str] = Field(default_factory=dict)
+    architecture_summary: str = ""
+    ux_wireframe_notes: str = ""
+
+
 class FactoryBuildRequest(BaseModel):
     idea: str = Field(
         default="Build a real-time payment fraud detection and double-entry ledger API with velocity scoring.",
@@ -170,6 +201,8 @@ class FactoryBuildRequest(BaseModel):
     llm_provider: str = "auto"
     llm_model: str | None = None
     api_key: str | None = None
+    design_spec: dict[str, Any] | None = None
+    founder_decisions: dict[str, str] | None = None
 
 
 class FactoryBuildResult(BaseModel):
@@ -190,6 +223,7 @@ class FactoryBuildResult(BaseModel):
     estimated_eng_hours_saved: float
     app_archetype: str = "analytics_dashboard"
     assigned_squad: list[dict[str, str]] = Field(default_factory=list)
+    design_spec: dict[str, Any] = Field(default_factory=dict)
     llm_provider_used: str = "local-ast-synthesizer"
     llm_model_used: str = "deterministic-clean-arch-v2"
     live_neural_llm: bool = False
@@ -203,18 +237,40 @@ class FactoryBuildResult(BaseModel):
 class LaunchProjectSpec(BaseModel):
     project_name: str | None = None
     idea: str = Field(min_length=5)
+    await_founder_approval: bool = False
 
 
 class LaunchBatchRequest(BaseModel):
     projects: list[LaunchProjectSpec] = Field(min_length=1, max_length=5)
-    llm_provider: str = "pollinations-free"
+    llm_provider: str = "auto"
     run_async: bool = False
+    await_founder_approval: bool = False
+
+
+class ProjectKickoffRequest(BaseModel):
+    projects: list[LaunchProjectSpec] = Field(min_length=1, max_length=5)
+    llm_provider: str = "auto"
+    auto_approve_seconds: int = 180
+
+
+class FounderAnswerRequest(BaseModel):
+    answers: dict[str, str] = Field(default_factory=dict)
+    use_recommendations: bool = False
+    llm_provider: str = "auto"
+    run_async: bool = False
+
+
+class MidProjectQuestionRequest(BaseModel):
+    topic: str = ""
+    llm_provider: str = "auto"
 
 
 class WarRoomChatRequest(BaseModel):
     build_id: str | None = None
     message: str = Field(min_length=2)
-    llm_provider: str = "pollinations-free"
+    llm_provider: str = "auto"
+    channel: str = "general"
+    target_agent: str | None = None
 
 
 class FileEditRequest(BaseModel):
@@ -245,6 +301,10 @@ class LLMConfigRequest(BaseModel):
     model_name: str = ""
     api_key: str = ""
     base_url: str = ""
+
+
+class LLMBatchConfigRequest(BaseModel):
+    configs: list[LLMConfigRequest] = Field(min_length=1)
 
 
 class MemoryCreateRequest(BaseModel):

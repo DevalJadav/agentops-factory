@@ -120,16 +120,40 @@ def list_llm_providers() -> list[dict[str, Any]]:
     return out
 
 
-def _choose_auto_provider(requested_provider: str, inline_key: str | None) -> str:
-    if requested_provider and requested_provider not in {"auto", "local-ast-synthesizer"}:
-        return requested_provider
+def _candidate_provider_chain(requested_provider: str, inline_key: str | None) -> list[str]:
+    """Build ordered failover list of neural providers before falling back to local AST synthesis."""
     if requested_provider == "local-ast-synthesizer":
-        return "local-ast-synthesizer"
-    for pid in ("groq-cloud", "google-gemini", "openai", "anthropic"):
+        return ["local-ast-synthesizer"]
+
+    db_cfgs = get_db().get_llm_configs(include_raw_secrets=True)
+    chain: list[str] = []
+    if requested_provider and requested_provider not in {"auto", "multi-failover", "local-ast-synthesizer"}:
+        chain.append(requested_provider)
+
+    for pid in ("groq-cloud", "google-gemini", "ollama-local", "openai", "anthropic"):
+        if pid in chain:
+            continue
+        if pid == "ollama-local":
+            if (
+                requested_provider in {"ollama-local", "multi-failover"}
+                or pid in db_cfgs
+                or bool(os.environ.get("OLLAMA_HOST"))
+            ):
+                chain.append(pid)
+            continue
         key, _, _ = _resolve_provider_credentials(pid, inline_key=inline_key if pid == requested_provider else None)
         if key:
-            return pid
-    return "local-ast-synthesizer"
+            chain.append(pid)
+
+    if requested_provider in {"pollinations-free", "multi-failover"} and "pollinations-free" not in chain:
+        chain.append("pollinations-free")
+
+    return chain
+
+
+def _choose_auto_provider(requested_provider: str, inline_key: str | None) -> str:
+    chain = _candidate_provider_chain(requested_provider, inline_key)
+    return chain[0] if chain else "local-ast-synthesizer"
 
 
 def generate_with_llm(
@@ -140,164 +164,168 @@ def generate_with_llm(
     api_key: str | None = None,
     timeout_s: float = 8.0,
 ) -> dict[str, Any]:
-    """Invoke Pollinations keyless cloud, local Ollama, or free email-key LLMs with safe fallback."""
+    """Invoke neural LLMs with automatic multi-provider failover (Groq -> Gemini -> Ollama -> Pollinations -> Local)."""
     global _LAST_POLLINATIONS_TS
     t0 = time.perf_counter()
-    chosen = _choose_auto_provider(provider_id, api_key)
-    key, resolved_model, base_url = _resolve_provider_credentials(chosen, inline_key=api_key)
-    if model_name and model_name.strip():
-        resolved_model = model_name.strip()
+    chain = _candidate_provider_chain(provider_id, api_key)
+    tried: list[str] = []
+    reasons: list[str] = []
 
-    if chosen == "local-ast-synthesizer":
+    if chain == ["local-ast-synthesizer"] or not chain:
         return {
             "provider_used": "local-ast-synthesizer",
             "model_used": "multi-archetype-ast-v3",
             "live_neural_llm": False,
             "text": "",
             "fallback_reason": "Zero-COGS offline multi-archetype engine active.",
+            "failover_chain_tried": ["local-ast-synthesizer"],
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
 
-    spec = next((p for p in PROVIDER_CATALOG if p["provider_id"] == chosen), None)
-    if spec and spec["requires_key"] and not key:
-        return {
-            "provider_used": "local-ast-synthesizer",
-            "model_used": "multi-archetype-ast-v3",
-            "live_neural_llm": False,
-            "text": "",
-            "fallback_reason": f"No key configured for `{chosen}`; used local archetype synthesizer.",
-            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-        }
+    for idx, chosen in enumerate(chain):
+        tried.append(chosen)
+        use_inline = api_key if idx == 0 else None
+        key, resolved_model, base_url = _resolve_provider_credentials(chosen, inline_key=use_inline)
+        if idx == 0 and model_name and model_name.strip():
+            resolved_model = model_name.strip()
 
-    if chosen == "pollinations-free":
-        with _POLLINATIONS_LOCK:
-            since = time.time() - _LAST_POLLINATIONS_TS
-            if since < 46.0 and _LAST_POLLINATIONS_TS > 0.0:
-                return {
-                    "provider_used": "local-ast-synthesizer",
-                    "model_used": "multi-archetype-ast-v3",
-                    "live_neural_llm": False,
-                    "text": "",
-                    "fallback_reason": "Pollinations 45s anonymous burst window active; parallel squad used fast local engine.",
-                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-                }
-            _LAST_POLLINATIONS_TS = time.time()
+        spec = next((p for p in PROVIDER_CATALOG if p["provider_id"] == chosen), None)
+        if spec and spec["requires_key"] and not key:
+            reasons.append(f"{chosen}: no API key configured")
+            continue
 
-    try:
-        text = ""
-        with httpx.Client(timeout=timeout_s) as client:
-            if chosen == "pollinations-free":
-                resp = client.post(
-                    "https://text.pollinations.ai/openai",
-                    headers={"Referer": "https://agentops-company.local", "Content-Type": "application/json"},
-                    json={
-                        "model": resolved_model or "openai",
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": prompt},
-                        ],
-                    },
-                )
-                if resp.status_code == 402:
-                    raise RuntimeError("Pollinations anonymous cooldown active (retry after 45s)")
-                resp.raise_for_status()
-                data = resp.json()
-                text = data["choices"][0]["message"]["content"]
+        if chosen == "pollinations-free":
+            with _POLLINATIONS_LOCK:
+                since = time.time() - _LAST_POLLINATIONS_TS
+                if since < 46.0 and _LAST_POLLINATIONS_TS > 0.0:
+                    reasons.append("pollinations-free: 45s rate window")
+                    continue
+                _LAST_POLLINATIONS_TS = time.time()
 
-            elif chosen == "google-gemini":
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{resolved_model}:generateContent"
-                resp = client.post(
-                    url,
-                    params={"key": key},
-                    json={
-                        "systemInstruction": {"parts": [{"text": system_prompt}]},
-                        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                        "generationConfig": {"temperature": 0.2},
-                    },
-                )
-                resp.raise_for_status()
-                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        try:
+            text = ""
+            eff_timeout = min(timeout_s, 3.0) if chosen == "ollama-local" else timeout_s
+            with httpx.Client(timeout=eff_timeout) as client:
+                if chosen == "pollinations-free":
+                    resp = client.post(
+                        "https://text.pollinations.ai/openai",
+                        headers={"Referer": "https://agentops-company.local", "Content-Type": "application/json"},
+                        json={
+                            "model": resolved_model or "openai",
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": prompt},
+                            ],
+                        },
+                    )
+                    if resp.status_code == 402:
+                        raise RuntimeError("Pollinations anonymous cooldown active (retry after 45s)")
+                    resp.raise_for_status()
+                    text = resp.json()["choices"][0]["message"]["content"]
 
-            elif chosen in {"groq-cloud", "openai"}:
-                endpoint = (
-                    "https://api.groq.com/openai/v1/chat/completions"
-                    if chosen == "groq-cloud"
-                    else "https://api.openai.com/v1/chat/completions"
-                )
-                resp = client.post(
-                    endpoint,
-                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                    json={
-                        "model": resolved_model,
-                        "temperature": 0.2,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": prompt},
-                        ],
-                    },
-                )
-                resp.raise_for_status()
-                text = resp.json()["choices"][0]["message"]["content"]
+                elif chosen == "google-gemini":
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{resolved_model}:generateContent"
+                    resp = client.post(
+                        url,
+                        params={"key": key},
+                        json={
+                            "systemInstruction": {"parts": [{"text": system_prompt}]},
+                            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0.2},
+                        },
+                    )
+                    resp.raise_for_status()
+                    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
 
-            elif chosen == "anthropic":
-                resp = client.post(
-                    "https://api.anthropic.com/v1/messages",
-                    headers={
-                        "x-api-key": key,
-                        "anthropic-version": "2023-06-01",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": resolved_model,
-                        "max_tokens": 1800,
-                        "system": system_prompt,
-                        "messages": [{"role": "user", "content": prompt}],
-                    },
-                )
-                resp.raise_for_status()
-                text = resp.json()["content"][0]["text"]
+                elif chosen in {"groq-cloud", "openai"}:
+                    endpoint = (
+                        "https://api.groq.com/openai/v1/chat/completions"
+                        if chosen == "groq-cloud"
+                        else "https://api.openai.com/v1/chat/completions"
+                    )
+                    resp = client.post(
+                        endpoint,
+                        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                        json={
+                            "model": resolved_model,
+                            "temperature": 0.2,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": prompt},
+                            ],
+                        },
+                    )
+                    resp.raise_for_status()
+                    text = resp.json()["choices"][0]["message"]["content"]
 
-            elif chosen == "ollama-local":
-                hosts = [base_url or "http://host.docker.internal:11434", "http://localhost:11434"]
-                last_err: Exception | None = None
-                for host in hosts:
-                    try:
-                        resp = client.post(
-                            f"{host.rstrip('/')}/api/chat",
-                            json={
-                                "model": resolved_model,
-                                "stream": False,
-                                "messages": [
-                                    {"role": "system", "content": system_prompt},
-                                    {"role": "user", "content": prompt},
-                                ],
-                            },
-                        )
-                        resp.raise_for_status()
-                        text = resp.json()["message"]["content"]
-                        break
-                    except Exception as exc:
-                        last_err = exc
-                if not text and last_err:
-                    raise last_err
+                elif chosen == "anthropic":
+                    resp = client.post(
+                        "https://api.anthropic.com/v1/messages",
+                        headers={
+                            "x-api-key": key,
+                            "anthropic-version": "2023-06-01",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": resolved_model,
+                            "max_tokens": 1800,
+                            "system": system_prompt,
+                            "messages": [{"role": "user", "content": prompt}],
+                        },
+                    )
+                    resp.raise_for_status()
+                    text = resp.json()["content"][0]["text"]
 
-        return {
-            "provider_used": chosen,
-            "model_used": resolved_model,
-            "live_neural_llm": True,
-            "text": text,
-            "fallback_reason": "",
-            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-        }
-    except Exception as exc:
-        return {
-            "provider_used": "local-ast-synthesizer",
-            "model_used": "multi-archetype-ast-v3",
-            "live_neural_llm": False,
-            "text": "",
-            "fallback_reason": f"`{chosen}` skipped ({type(exc).__name__}: {str(exc)[:100]}); continued seamlessly with local engine.",
-            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-        }
+                elif chosen == "ollama-local":
+                    hosts = [base_url or "http://host.docker.internal:11434", "http://localhost:11434"]
+                    last_err: Exception | None = None
+                    for host in dict.fromkeys(hosts):
+                        try:
+                            resp = client.post(
+                                f"{host.rstrip('/')}/api/chat",
+                                json={
+                                    "model": resolved_model,
+                                    "stream": False,
+                                    "messages": [
+                                        {"role": "system", "content": system_prompt},
+                                        {"role": "user", "content": prompt},
+                                    ],
+                                },
+                            )
+                            resp.raise_for_status()
+                            text = resp.json()["message"]["content"]
+                            break
+                        except Exception as exc:
+                            last_err = exc
+                    if not text and last_err:
+                        raise last_err
+
+            if not text.strip():
+                raise RuntimeError(f"{chosen} returned empty completion")
+
+            return {
+                "provider_used": chosen,
+                "model_used": resolved_model,
+                "live_neural_llm": True,
+                "text": text,
+                "fallback_reason": " -> ".join(reasons) if reasons else "",
+                "failover_chain_tried": tried,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+        except Exception as exc:
+            reasons.append(f"{chosen} ({type(exc).__name__}: {str(exc)[:80]})")
+            continue
+
+    tried.append("local-ast-synthesizer")
+    return {
+        "provider_used": "local-ast-synthesizer",
+        "model_used": "multi-archetype-ast-v3",
+        "live_neural_llm": False,
+        "text": "",
+        "fallback_reason": "; ".join(reasons) or "Fell back seamlessly to local engine.",
+        "failover_chain_tried": tried,
+        "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+    }
 
 
 def _extract_json_block(text: str) -> dict[str, Any] | None:

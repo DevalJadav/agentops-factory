@@ -25,11 +25,15 @@ from agentops_factory.models import (
     FactoryBuildRequest,
     FactoryBuildResult,
     FileEditRequest,
+    FounderAnswerRequest,
     LaunchBatchRequest,
+    LLMBatchConfigRequest,
     LLMConfigRequest,
     MCPToolCallRequest,
     MemoryCreateRequest,
+    MidProjectQuestionRequest,
     ProjectImportRequest,
+    ProjectKickoffRequest,
     TicketUpdateRequest,
     TryEndpointRequest,
     WarRoomChatRequest,
@@ -50,15 +54,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="AgentOps Enterprise Software Factory",
-    description="Autonomous Enterprise SDLC Platform: Multi-Model LLM Gateway, SQLite Memory/File Vault, Sandbox Pytest & AST SecOps",
-    version="0.3.0",
+    description="Autonomous AI Software Company: Director Kickoff Meetings, Founder Q&A, Microsoft Teams Channels/DMs, Multi-LLM Failover & Custom Web Apps",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    """Serve the 7-tab Enterprise Software Factory Web IDE."""
+    """Serve the Microsoft Teams-style AI Software Company Workspace."""
     return HTMLResponse(render_factory_ide())
 
 
@@ -68,7 +72,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "agentops-factory",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "package_version": __version__,
         "agents": 7,
         "mcp_tools": len(list_mcp_tools()),
@@ -80,22 +84,83 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/company/state")
 def company_state() -> dict[str, Any]:
-    """6 departments, 24 agents, all projects, running jobs and the latest War-Room messages."""
+    """Director, 6 departments, 24 agents, project statuses, pending Founder questions & Teams feed."""
     _ensure_warm_build()
     return get_company().get_company_state()
 
 
+@app.get("/api/company/messages")
+def company_messages(
+    build_id: str | None = None,
+    project_id: str | None = None,
+    channel: str | None = None,
+    limit: int = 150,
+) -> dict[str, Any]:
+    """List Microsoft Teams messages filtered optionally by project/build_id and channel or 1-on-1 DM."""
+    target_id = build_id or project_id
+    return {"messages": get_db().list_war_room_messages(build_id=target_id, channel=channel, limit=limit)}
+
+
+@app.post("/api/company/projects/kickoff")
+def company_projects_kickoff(req: ProjectKickoffRequest) -> dict[str, Any]:
+    """Start 1-5 projects with a Director kickoff meeting and Founder questions with team recommendations."""
+    return get_company().kickoff_batch(
+        req.projects,
+        llm_provider=req.llm_provider,
+        auto_approve_seconds=req.auto_approve_seconds,
+    )
+
+
+@app.post("/api/company/projects/{project_id}/answer")
+def company_project_answer(project_id: str, req: FounderAnswerRequest) -> dict[str, Any]:
+    """Submit Founder answers (or 1-click team recommendations) to start building or apply mid-project updates."""
+    try:
+        return get_company().submit_founder_answers(
+            project_id=project_id,
+            answers=req.answers,
+            use_recommendations=req.use_recommendations,
+            llm_provider=req.llm_provider,
+            run_async=req.run_async,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/company/projects/{project_id}/ask-question")
+def company_project_ask_question(project_id: str, req: MidProjectQuestionRequest) -> dict[str, Any]:
+    """Ask the assigned squad to propose a structured mid-project decision with options & recommendation."""
+    try:
+        return get_company().raise_midproject_question(
+            project_id=project_id,
+            topic=req.topic,
+            llm_provider=req.llm_provider,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.post("/api/company/launch-batch")
 def company_launch_batch(req: LaunchBatchRequest) -> dict[str, Any]:
-    """Launch 1-5 projects at the same time; each gets its own cross-department squad."""
-    return get_company().launch_batch(req.projects, llm_provider=req.llm_provider, run_async=req.run_async)
+    """Launch 1-5 projects concurrently across squads (or hold for Founder approval if requested)."""
+    return get_company().launch_batch(
+        req.projects,
+        llm_provider=req.llm_provider,
+        run_async=req.run_async,
+        await_founder_approval=req.await_founder_approval,
+    )
 
 
 @app.post("/api/company/war-room/chat")
 def company_war_room_chat(req: WarRoomChatRequest) -> dict[str, Any]:
-    """Founder message to the team; change requests are applied to code and re-tested."""
+    """Founder message in a Teams channel or DM (supports @Agent mentions and live code edits)."""
     try:
-        return get_company().post_founder_message(req.build_id, req.message, llm_provider=req.llm_provider)
+        return get_company().post_founder_message(
+            req.build_id,
+            req.message,
+            llm_provider=req.llm_provider,
+            channel=req.channel,
+            target_agent=req.target_agent,
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -338,6 +403,25 @@ def configure_llm(req: LLMConfigRequest) -> dict[str, Any]:
         enabled=True,
     )
     return {"config": saved, "providers": list_llm_providers()}
+
+
+@app.post("/api/llm/configure-batch")
+def configure_llm_batch(req: LLMBatchConfigRequest) -> dict[str, Any]:
+    """Persist multiple LLM providers simultaneously for automatic multi-provider failover."""
+    saved_list = []
+    db = get_db()
+    for cfg in req.configs:
+        if cfg.api_key.strip() or cfg.model_name.strip() or cfg.base_url.strip():
+            saved_list.append(
+                db.save_llm_config(
+                    provider_id=cfg.provider_id,
+                    model_name=cfg.model_name,
+                    api_key=cfg.api_key,
+                    base_url=cfg.base_url,
+                    enabled=True,
+                )
+            )
+    return {"saved": saved_list, "providers": list_llm_providers()}
 
 
 @app.post("/api/llm/test")

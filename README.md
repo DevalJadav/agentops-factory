@@ -1,60 +1,45 @@
-# AgentOps Enterprise Software Factory (v0.3.0)
+# AgentOps Enterprise Software Factory (v0.4.0)
 
-**Your own AI software company.** 6 departments with 24 AI agents work like a real company and build several software projects at the same time. Every project gets a cross-department squad, and each one ships a 14-file FastAPI + SQLite app with an interactive UI, pytest/ruff checks, a security audit, `docs/BUSINESS_PLAN.md`, `docs/PITCH_DECK.md` and a downloadable `.zip`.
+**Your autonomous AI software company in a Microsoft Teams-style workspace.**
+Director **Marcus Vance** leads **6 departments (24 AI agents)** divided into parallel project squads (`Squad Alpha`, `Squad Beta`, `Squad Gamma`, `Squad Delta`).
 
-## CEO Command Center (3 views)
+## How It Works (Real Company Workflow)
 
-1. **Projects & Team**: write up to 5 ideas (one per line) and launch them in parallel. See every project card and the 6 departments / 24 agents.
-2. **War-Room**: the team posts its work in a live chat. You message them as the founder. If you ask for a change (for example "add a /export endpoint"), they edit the code and run the tests again.
-3. **Live App & Docs**: open the running generated app, its business plan, pitch deck, code, test results and `.zip`.
+1. **Brief the Director (`➕ New Project Brief`)**: Give 1–3 ideas. Director Marcus assigns separate squads and holds a live **Kickoff Meeting** in `#meeting-room`, while employees discuss specs across channels and 1-on-1 DMs (`Marcus ↔ Maya`, `Aria ↔ Luna`, `Ethan ↔ Mia`, `Sam ↔ Kai`).
+2. **Founder Questions & Team Recommendations**: The Director presents 4 structured clarifying questions with `(Recommended)` choices and rationales. You can:
+   - Pick your own options and click **Approve Selected & Build**
+   - Click **1-Click: Go With Team Recommendations**
+   - Or let the **Auto-Approve Countdown Timer** proceed automatically with recommendations if you step away.
+3. **Microsoft Teams Collaboration & `@mention` Chat**: Read every conversation in `#meeting-room`, `#general`, `#design`, `#engineering`, `#qa-security`, and 1-on-1 DMs. Tag `@Kai`, `@Aria`, `@Marcus`, `@Sam`, etc. directly, ask the team to propose mid-project decisions, or request code edits that automatically modify files and re-run `pytest`.
+4. **Custom Multi-Tab Web Applications**: Depending on your brief and Founder choices, teams generate 6 genuinely distinct interactive web apps (`marketplace_swap`, `kanban_crm`, `booking_planner`, `interactive_game`, `ai_copilot_studio`, `ops_command`) across 5 color palettes (`emerald_mint`, `indigo_glass`, `amber_gold`, `rose_neon`, `cyan_slate`), backed by a 14-file Clean Architecture + SQLite 3 WAL codebase (`docs/BUSINESS_PLAN.md`, `docs/PITCH_DECK.md`, `/design-spec`, `pytest` + `ruff`, AST security gate, and downloadable `.zip`).
 
-App types it can build: e-commerce store, CRM / kanban board, AI assistant, game with leaderboard, tracker / planner, analytics dashboard.
+## Multi-Brain Free Failover AI (No Credit Card Required)
 
-## Free AI only (no credit card)
+Configure multiple free providers together in **🔑 AI Brains & Keys** (`/api/llm/configure-batch`); the gateway automatically fails over in order whenever a provider hits rate limits or quota:
 
-| Option | Setup |
-|---|---|
-| `pollinations-free` (default) | Nothing to set up. No key and no card. Limited to about 1 reply every 45 s, then it switches to the built-in engine |
-| `ollama-local` | Install Ollama, then run `ollama pull qwen2.5-coder:1.5b` (runs on CPU) |
-| `groq-cloud` / `google-gemini` | Free API key, sign up with email only |
-| `local-ast-synthesizer` | Offline built-in engine, always available |
+| Priority | Provider | Setup |
+|---|---|---|
+| 1 | `groq-cloud` (`llama-3.3-70b-versatile`) | Free key with email/GitHub at `console.groq.com` (no card) |
+| 2 | `google-gemini` (`gemini-2.5-flash`) | Free key with Google account at `aistudio.google.com` (no card) |
+| 3 | `ollama-local` (`qwen2.5-coder:1.5b`) | Local laptop CPU/GPU via Ollama (`ollama pull qwen2.5-coder:1.5b`) |
+| 4 | `pollinations-free` (`multi-failover`) | Keyless cloud option (~1 call/45s window) |
+| 5 | `local-ast-synthesizer` | Zero-latency built-in fallback — always available |
 
-## Company API
+## Company & Teams API
 
-- `GET /api/company/state` returns departments, agents, projects, running jobs and the War-Room feed
-- `POST /api/company/launch-batch` takes `{"projects":[{"idea":"..."}], "llm_provider":"pollinations-free", "run_async":true}`
-- `POST /api/company/war-room/chat` takes `{"build_id":"...", "message":"..."}`
+- `GET /api/company/state` — Director, 6 departments, 24 agents, project statuses, `pending_questions`, and Teams messages
+- `GET /api/company/messages?project_id=...&channel=...` — Filter messages by project and `#channel` or `dm:...`
+- `POST /api/company/projects/kickoff` — Start 1–5 projects with a Director kickoff meeting and `AWAITING_FOUNDER` questions
+- `POST /api/company/projects/{project_id}/answer` — Submit Founder choices (`answers` or `use_recommendations: true`) to build or apply mid-project updates
+- `POST /api/company/projects/{project_id}/ask-question` — Trigger a structured mid-project proposal from the squad
+- `POST /api/company/war-room/chat` — Post in a channel or DM with `@Agent` mention support & live code editing
+- `POST /api/llm/configure-batch` — Save Groq, Gemini, Ollama configurations together for failover routing
 
-## Run on your laptop (Docker)
+## Run on Your Laptop (Docker)
 
 ```powershell
+docker rm -f agentops-factory 2>$null
 docker build --no-cache -t agentops-factory:latest https://github.com/DevalJadav/agentops-factory.git
-docker run -d --name agentops-factory -p 8010:8000 agentops-factory:latest
-Start-Sleep -Seconds 6; start http://localhost:8010
-```
-
-## Enterprise Capabilities
-
-- **Real Multi-Provider Neural LLM Gateway (`llm_gateway.py`)**: Connect **Google Gemini** (`gemini-2.5-flash`), **Groq** (`llama-3.3-70b-versatile`), **Local Ollama** (`qwen2.5-coder:7b` via `host.docker.internal:11434`), **OpenAI** (`gpt-4o-mini`), or **Anthropic Claude**, or run 100% offline at **\$0.00 COGS** via the deterministic AST synthesizer fallback.
-- **Persistent SQLite WAL Database & Semantic Memory (`database.py`)**: 7 SQLite tables persisting generated builds, `v1/v2/...` multi-version file history, TF-IDF semantic engineering memories, sprint tickets, ADRs, audit logs, and LLM configs.
-- **12-File Enterprise Repo Output**: Generates `pyproject.toml`, non-root `Dockerfile`, `docker-compose.yml`, GitHub Actions CI, `README.md`, `migrations/001_init.sql`, `docs/ADR-001-architecture.md`, `models.py`, SQLite-backed `engine.py`, FastAPI + UI `api.py`, and 6 automated `pytest` tests.
-- **Import Existing Project (`.zip`) & AI Co-Pilot**: Upload any `.zip` codebase to run sandbox `pytest`, `ruff`, AST OWASP audit, and SBOM inventory, or instruct the AI Co-Pilot to add routes/tune thresholds and auto-retest.
-- **12 FastMCP Tools & 20-Case Verification Benchmark**: Full MCP endpoint compatibility plus `factory eval` (`20/20` passing at `\$0.00` owner cost).
-
-## Run on Your Laptop via Docker (Directly from GitHub)
-
-Host port `8010` runs cleanly side-by-side with `agentops-cloud` on port `8000`:
-
-```powershell
-docker build --no-cache -t agentops-factory:latest https://github.com/DevalJadav/agentops-factory.git ; docker rm -f agentops-factory 2>$null ; docker run -d --name agentops-factory -p 8010:8000 --restart unless-stopped agentops-factory:latest ; Start-Sleep -Seconds 6 ; Start-Process "http://localhost:8010"
-```
-
-## Local CLI & Verification
-
-```bash
-pip install -e .
-ruff check .
-pytest -v
-factory eval
-uvicorn agentops_factory.api:app --host 0.0.0.0 --port 8010
+docker run -d --name agentops-factory -p 8010:8000 --restart unless-stopped agentops-factory:latest
+Start-Sleep -Seconds 6; Start-Process "http://localhost:8010"
 ```

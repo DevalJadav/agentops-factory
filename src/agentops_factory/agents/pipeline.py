@@ -19,7 +19,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from agentops_factory.archetypes import build_archetype_html_template, detect_app_archetype
+from agentops_factory.archetypes import (
+    build_archetype_html_template,
+    default_design_spec_for_idea,
+    detect_app_archetype,
+)
 from agentops_factory.database import FactoryDatabase, get_db
 from agentops_factory.llm_gateway import generate_with_llm, synthesize_blueprint_with_llm
 from agentops_factory.models import (
@@ -348,6 +352,7 @@ class CoderAgent:
         workspace_dir: Path,
         inject_fault_demo: bool = False,
         app_archetype: str | None = None,
+        design_spec: dict[str, Any] | None = None,
     ) -> tuple[list[GeneratedFile], AgentStageTrace]:
         t0 = time.perf_counter()
         pkg = bp.package_slug
@@ -356,6 +361,10 @@ class CoderAgent:
         threshold = entity.high_threshold
         fields = entity.fields
         archetype = detect_app_archetype(bp.default_idea + " " + bp.tagline, explicit=app_archetype)
+        effective_design_spec = dict(
+            design_spec
+            or default_design_spec_for_idea(bp.default_idea + " " + bp.tagline, archetype=archetype)
+        )
 
         # 1. pyproject.toml
         pyproject_txt = f'''[build-system]
@@ -548,30 +557,39 @@ CREATE INDEX IF NOT EXISTS idx_domain_records_status ON domain_records(status);
 '''
 
         users_bullets = "\n".join(f"- **{u}**" for u in bp.target_users)
+        fdec = effective_design_spec.get("founder_decisions") or {}
+        decisions_md = (
+            "\n".join(f"- **{k}:** {v}" for k, v in fdec.items())
+            if isinstance(fdec, dict) and fdec
+            else "- Approved team-recommended Clean Architecture & interactive product layout."
+        )
         business_plan_md = f'''# Business Plan & Market Research: {bp.project_name}
 
 > {bp.tagline}
 
 ## 1. Executive Summary
-**{bp.project_name}** operates in **{bp.domain_category}** using the **{archetype["title"]}** product model (`{archetype["id"]}`). Built for crash-safe speed (<15ms p99) on SQLite 3 WAL and FastAPI, it eliminates manual spreadsheet triage and third-party vendor lock-in.
+**{bp.project_name}** operates in **{bp.domain_category}** using the **{archetype["title"]}** product model (`{archetype["id"]}` · `{effective_design_spec.get("app_mode", archetype["app_mode"])}`). Built for crash-safe speed (<15ms p99) on SQLite 3 WAL and FastAPI, it eliminates manual spreadsheet triage and third-party vendor lock-in.
 
-## 2. Target Customer Personas
+## 2. Approved Founder Decisions (Kickoff Meeting)
+{decisions_md}
+
+## 3. Target Customer Personas
 {users_bullets}
 
-## 3. Market Problem & Business Rules
+## 4. Market Problem & Business Rules
 {stories_md}
 
 ### Core Operating Policies
 {rules_md}
 
-## 4. SaaS Revenue Model & Pricing
+## 5. SaaS Revenue Model & Pricing
 | Tier | Monthly Price | Target Segment | Key Unlock |
 |---|---|---|---|
 | **Starter Community** | **$0 / mo** | Solo Operators | Full local Docker + SQLite workspace |
 | **Growth Team** | **$29 / mo** | SMB Teams | Shared War-Room, multi-seat SQLite sync & CSV/JSON export |
 | **Enterprise Scale** | **$99 / mo** | Mid-Market / Compliance | Dedicated RBAC, AST audit logs & SLA monitoring |
 
-## 5. Unit Economics & 90-Day Go-To-Market
+## 6. Unit Economics & 90-Day Go-To-Market
 - **COGS per Customer:** Near-zero ($0.00 mandatory LLM API overhead) -> **~94% Gross Margin**.
 - **Weeks 1–4:** Product Hunt & GitHub open-core launch targeting `{bp.target_users[0] if bp.target_users else "early adopters"}`.
 - **Weeks 5–12:** Self-serve Docker / Render SaaS conversion + enterprise compliance bundle.
@@ -589,7 +607,10 @@ CREATE INDEX IF NOT EXISTS idx_domain_records_status ON domain_records(status);
 
 ---
 ## Slide 3: Our Solution ({archetype["badge"]})
-A full-stack FastAPI + SQLite application delivered with interactive workflow tooling, deterministic scenario simulation, and automated CI quality verification.
+A custom multi-tab FastAPI + SQLite web application (`{effective_design_spec.get("theme_palette", "indigo_glass")}`) shaped around Founder product decisions, deterministic simulation, and automated CI verification.
+
+### Kickoff Architecture Decisions
+{decisions_md}
 
 ---
 ## Slide 4: Product Capabilities
@@ -953,7 +974,7 @@ class DomainStore:
         field_meta_json = repr(plain_field_dicts)
         sim_presets_json = repr(bp.simulation_presets)
         accent = bp.accent_color
-        html_template = build_archetype_html_template(archetype)
+        html_template = build_archetype_html_template(archetype, design_spec=effective_design_spec)
         rendered_html = (
             html_template
             .replace("__PROJECT_NAME__", bp.project_name)
@@ -985,6 +1006,7 @@ app = FastAPI(title=PROJECT_NAME, description=TAGLINE, version="0.1.0")
 STORE = DomainStore()
 FIELD_META = {field_meta_json}
 SIM_PRESETS = {sim_presets_json}
+DESIGN_SPEC: dict[str, object] = {effective_design_spec!r}
 UI_HTML = {rendered_html!r}
 
 
@@ -1013,6 +1035,12 @@ def get_meta() -> dict[str, object]:
         "fields": FIELD_META,
         "simulation_presets": SIM_PRESETS,
     }}
+
+
+@app.get("/design-spec")
+def get_design_spec() -> dict[str, object]:
+    """Return approved agent design specification and Founder choices."""
+    return DESIGN_SPEC
 
 
 @app.get("/api/items", response_model=list[{entity.name}Record])
@@ -1716,6 +1744,17 @@ class SoftwareFactoryOrchestrator:
             progress_cb("product_design", 35, f"Product & Design selected `{archetype['badge']}` UI archetype")
         arch, st_arch = self.architect.design(prd)
 
+        effective_design_spec = dict(
+            request.design_spec
+            or default_design_spec_for_idea(
+                request.idea + " " + bp.tagline,
+                archetype=archetype,
+                founder_decisions=request.founder_decisions,
+            )
+        )
+        if request.founder_decisions and not effective_design_spec.get("founder_decisions"):
+            effective_design_spec["founder_decisions"] = dict(request.founder_decisions)
+
         if progress_cb:
             progress_cb("engineering", 58, f"Frontend & Backend squads writing 14 files ({prd.package_slug})")
         files, st_code = self.coder.generate(
@@ -1725,6 +1764,7 @@ class SoftwareFactoryOrchestrator:
             workspace_dir=workspace_dir,
             inject_fault_demo=request.inject_fault_demo,
             app_archetype=archetype["id"],
+            design_spec=effective_design_spec,
         )
 
         if progress_cb:
@@ -1772,6 +1812,7 @@ class SoftwareFactoryOrchestrator:
             estimated_eng_hours_saved=eng_hours_saved,
             app_archetype=archetype["id"],
             assigned_squad=assigned_squad or [],
+            design_spec=effective_design_spec,
             llm_provider_used=llm_meta["provider_used"],
             llm_model_used=llm_meta["model_used"],
             live_neural_llm=bool(llm_meta["live_neural_llm"]),
