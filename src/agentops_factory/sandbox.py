@@ -51,8 +51,10 @@ def run_sandbox_checks(workspace_dir: Path) -> dict[str, Any]:
     t0 = time.perf_counter()
     env = os.environ.copy()
     src_path = str(workspace_dir / "src")
+    ws_path = str(workspace_dir)
     existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{src_path}{os.pathsep}{existing_pp}" if existing_pp else src_path
+    base_pp = f"{src_path}{os.pathsep}{ws_path}"
+    env["PYTHONPATH"] = f"{base_pp}{os.pathsep}{existing_pp}" if existing_pp else base_pp
 
     ruff_proc = subprocess.run(
         [sys.executable, "-m", "ruff", "check", ".", "--no-cache"],

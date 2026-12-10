@@ -1,4 +1,4 @@
-"""Pydantic v2 domain models for the Autonomous 6-Agent Software Factory."""
+"""Pydantic v2 domain and enterprise SDLC models for AgentOps Software Factory."""
 
 from __future__ import annotations
 
@@ -117,6 +117,44 @@ class AgentStageTrace(BaseModel):
     artifacts_produced: list[str] = Field(default_factory=list)
 
 
+class SprintTicket(BaseModel):
+    ticket_id: str
+    ticket_key: str
+    title: str
+    category: str
+    status: str
+    priority: str
+    story_points: int
+    assignee_agent: str
+    acceptance_criteria: str
+
+
+class ADRRecord(BaseModel):
+    adr_id: str
+    adr_number: str
+    title: str
+    status: str
+    context: str
+    decision: str
+    consequences: str
+
+
+class SBOMComponent(BaseModel):
+    name: str
+    version: str
+    purl: str
+    license: str
+    scope: str
+
+
+class DORAMetrics(BaseModel):
+    deployment_frequency: str
+    lead_time_for_changes: str
+    change_failure_rate_pct: float
+    mttr_minutes: float
+    elite_tier: bool
+
+
 class FactoryBuildRequest(BaseModel):
     idea: str = Field(
         default="Build a real-time payment fraud detection and double-entry ledger API with velocity scoring.",
@@ -128,6 +166,9 @@ class FactoryBuildRequest(BaseModel):
     inject_fault_demo: bool = False
     stack_profile: str = "fastapi-clean-arch"
     tenant_id: str = "starter-free"
+    llm_provider: str = "auto"
+    llm_model: str | None = None
+    api_key: str | None = None
 
 
 class FactoryBuildResult(BaseModel):
@@ -146,6 +187,14 @@ class FactoryBuildResult(BaseModel):
     total_duration_ms: float
     estimated_cloud_cost_saved_usd: float
     estimated_eng_hours_saved: float
+    llm_provider_used: str = "local-ast-synthesizer"
+    llm_model_used: str = "deterministic-clean-arch-v2"
+    live_neural_llm: bool = False
+    sprint_tickets: list[SprintTicket] = Field(default_factory=list)
+    adr_records: list[ADRRecord] = Field(default_factory=list)
+    sbom: list[SBOMComponent] = Field(default_factory=list)
+    dora_metrics: DORAMetrics | None = None
+    recalled_memories: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class FileEditRequest(BaseModel):
@@ -162,6 +211,45 @@ class TryEndpointRequest(BaseModel):
 class MCPToolCallRequest(BaseModel):
     tool_name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class CopilotRequest(BaseModel):
+    instruction: str = Field(min_length=3)
+    target_file: str | None = None
+    llm_provider: str = "auto"
+    api_key: str | None = None
+
+
+class LLMConfigRequest(BaseModel):
+    provider_id: str
+    model_name: str = ""
+    api_key: str = ""
+    base_url: str = ""
+
+
+class MemoryCreateRequest(BaseModel):
+    agent_name: str = "StaffEngineer"
+    memory_type: str = "architecture_pattern"
+    title: str = Field(min_length=3)
+    content: str = Field(min_length=5)
+    tags: list[str] = Field(default_factory=list)
+
+
+class TicketUpdateRequest(BaseModel):
+    ticket_id: str | None = None
+    title: str | None = None
+    status: str = "DONE"
+    priority: str = "P1"
+    category: str = "Feature"
+    story_points: int = 3
+    assignee_agent: str = "CoderAgent"
+    acceptance_criteria: str = "Passes ruff check and pytest verification."
+
+
+class ProjectImportRequest(BaseModel):
+    project_name: str = Field(min_length=2)
+    description: str = "Imported existing codebase"
+    files: dict[str, str]
 
 
 class BlueprintSpec(BaseModel):

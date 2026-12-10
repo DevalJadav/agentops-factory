@@ -10,7 +10,7 @@ dist/
 *.egg-info/
 workspaces/
 reports/*.zip
-reports/*.db
+reports/*.db*
 reports/*.html
 !reports/.gitkeep
 !reports/eval_results.json

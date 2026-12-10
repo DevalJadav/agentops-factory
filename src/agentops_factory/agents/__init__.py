@@ -1,4 +1,4 @@
-"""Autonomous multi-agent pipeline modules."""
+"""Autonomous multi-agent enterprise SDLC modules."""
 
 from agentops_factory.agents.pipeline import (
     ArchitectAgent,
@@ -6,8 +6,10 @@ from agentops_factory.agents.pipeline import (
     DeployerAgent,
     PlannerAgent,
     ReviewerAgent,
+    ScrumMasterAgent,
     SoftwareFactoryOrchestrator,
     TesterAgent,
+    audit_python_sources,
     get_orchestrator,
 )
 
@@ -17,7 +19,9 @@ __all__ = [
     "DeployerAgent",
     "PlannerAgent",
     "ReviewerAgent",
+    "ScrumMasterAgent",
     "SoftwareFactoryOrchestrator",
     "TesterAgent",
+    "audit_python_sources",
     "get_orchestrator",
 ]

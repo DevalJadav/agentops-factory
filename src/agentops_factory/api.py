@@ -1,24 +1,34 @@
-"""FastAPI service exposing the 6-agent Software Factory, Live Preview proxy, MCP hub & Eval runner."""
+"""FastAPI service exposing Enterprise SDLC Factory, SQLite Memory Vault, LLM Gateway, Co-Pilot, Zip Import & Evals."""
 
 from __future__ import annotations
 
+import base64
+import io
+import zipfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
 from agentops_factory import __version__
 from agentops_factory.agents.pipeline import get_orchestrator
 from agentops_factory.blueprints import list_blueprints
+from agentops_factory.database import get_db
 from agentops_factory.eval_suite import run_factory_evals
+from agentops_factory.llm_gateway import generate_with_llm, list_llm_providers
 from agentops_factory.mcp_tools import invoke_mcp_tool, list_mcp_tools
 from agentops_factory.models import (
+    CopilotRequest,
     FactoryBuildRequest,
     FactoryBuildResult,
     FileEditRequest,
+    LLMConfigRequest,
     MCPToolCallRequest,
+    MemoryCreateRequest,
+    ProjectImportRequest,
+    TicketUpdateRequest,
     TryEndpointRequest,
 )
 from agentops_factory.sandbox import run_sandbox_checks
@@ -45,16 +55,16 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="AgentOps Software Factory",
-    description="Autonomous 6-Agent Software Factory ($0 COGS)",
-    version=__version__,
+    title="AgentOps Enterprise Software Factory",
+    description="Autonomous Enterprise SDLC Platform: Multi-Model LLM Gateway, SQLite Memory/File Vault, Sandbox Pytest & AST SecOps",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    """Serve the 6-agent Software Factory Web IDE."""
+    """Serve the 7-tab Enterprise Software Factory Web IDE."""
     return HTMLResponse(render_factory_ide())
 
 
@@ -64,10 +74,12 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "agentops-factory",
-        "version": __version__,
-        "agents": 6,
+        "version": "0.2.0",
+        "package_version": __version__,
+        "agents": 7,
         "mcp_tools": len(list_mcp_tools()),
-        "mode": "zero-key-local",
+        "database": "sqlite-wal",
+        "mode": "hybrid-llm-and-zero-key-local",
         "billing": "enabled",
     }
 
@@ -88,13 +100,77 @@ def list_builds() -> dict[str, Any]:
 
 @app.post("/api/builds", response_model=FactoryBuildResult)
 def create_build(request: FactoryBuildRequest) -> FactoryBuildResult:
-    """Run all 6 factory agents from idea to tested, audited, packaged repository."""
+    """Run all enterprise factory agents from idea to tested, audited, SQLite-backed repository."""
     return get_orchestrator().run_build(request)
+
+
+@app.post("/api/builds/import", response_model=FactoryBuildResult)
+def import_project_json(req: ProjectImportRequest) -> FactoryBuildResult:
+    """Import an existing multi-file project from JSON map, audit AST + pytest + SBOM & persist to SQLite."""
+    try:
+        return get_orchestrator().import_project_files(
+            project_name=req.project_name,
+            description=req.description,
+            file_map=req.files,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/builds/import-zip", response_model=FactoryBuildResult)
+async def import_project_zip(
+    request: Request,
+    project_name: str = "ImportedProject",
+    description: str = "Uploaded .zip repository",
+) -> FactoryBuildResult:
+    """Import an existing .zip archive (raw application/zip body or JSON {project_name, zip_base64})."""
+    ctype = request.headers.get("content-type", "").lower()
+    raw_bytes: bytes
+    if "application/json" in ctype:
+        payload = await request.json()
+        project_name = str(payload.get("project_name") or project_name)
+        description = str(payload.get("description") or description)
+        b64_data = str(payload.get("zip_base64", ""))
+        if "," in b64_data:
+            b64_data = b64_data.split(",", 1)[1]
+        raw_bytes = base64.b64decode(b64_data)
+    else:
+        raw_bytes = await request.body()
+
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty zip payload received")
+
+    file_map: dict[str, str] = {}
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+            names = [n for n in zf.namelist() if not n.endswith("/")]
+            # Strip shared top-level folder prefix if all files share one root directory
+            roots = {n.split("/", 1)[0] for n in names if "/" in n}
+            strip_prefix = f"{next(iter(roots))}/" if len(roots) == 1 and all("/" in n for n in names) else ""
+            for info in zf.infolist():
+                if info.is_dir() or info.file_size > 300_000:
+                    continue
+                rel = info.filename[len(strip_prefix) :] if strip_prefix and info.filename.startswith(strip_prefix) else info.filename
+                try:
+                    file_map[rel] = zf.read(info.filename).decode("utf-8")
+                except UnicodeDecodeError:
+                    continue
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid .zip archive") from exc
+
+    try:
+        return get_orchestrator().import_project_files(
+            project_name=project_name,
+            description=description,
+            file_map=file_map,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/builds/{build_id}", response_model=FactoryBuildResult)
 def get_build(build_id: str) -> FactoryBuildResult:
-    """Fetch a single generated repository build by ID."""
+    """Fetch a single generated or imported repository build by ID."""
     build = get_orchestrator().get_build(build_id)
     if not build:
         raise HTTPException(status_code=404, detail=f"Build `{build_id}` not found")
@@ -150,13 +226,47 @@ def try_generated_endpoint(build_id: str, req: TryEndpointRequest) -> dict[str, 
 
 @app.post("/api/builds/{build_id}/edit-file", response_model=FactoryBuildResult)
 def edit_build_file(build_id: str, req: FileEditRequest) -> FactoryBuildResult:
-    """Update a file inside the generated repo workspace and re-run sandbox pytest + ruff."""
+    """Update a file inside the generated repo workspace, record version in SQLite, and re-run sandbox pytest + ruff."""
     try:
         return get_orchestrator().edit_file_and_retest(build_id, req.path, req.content)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/builds/{build_id}/copilot", response_model=FactoryBuildResult)
+def copilot_modify_repo(build_id: str, req: CopilotRequest) -> FactoryBuildResult:
+    """Apply natural-language AI Co-Pilot code edit via Neural LLM / AST patcher and verify via pytest."""
+    try:
+        return get_orchestrator().run_copilot_edit(
+            build_id=build_id,
+            instruction=req.instruction,
+            target_file=req.target_file,
+            llm_provider=req.llm_provider,
+            api_key=req.api_key,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/builds/{build_id}/file-history")
+def get_build_file_history(build_id: str, path: str | None = None) -> dict[str, Any]:
+    """Return multi-version file history from SQLite project_files."""
+    return {"build_id": build_id, "versions": get_db().get_file_history(build_id, path=path)}
+
+
+@app.get("/api/builds/{build_id}/tickets")
+def get_build_tickets(build_id: str) -> dict[str, Any]:
+    """List Linear/Jira sprint work items persisted in SQLite for this build."""
+    return {"build_id": build_id, "tickets": get_db().list_tickets(build_id)}
+
+
+@app.post("/api/builds/{build_id}/tickets")
+def upsert_build_ticket(build_id: str, req: TicketUpdateRequest) -> dict[str, Any]:
+    """Create or update a sprint work item inside SQLite."""
+    tkt = get_db().upsert_ticket(build_id, req.model_dump())
+    return {"ticket": tkt}
 
 
 @app.post("/api/builds/{build_id}/retest")
@@ -168,9 +278,69 @@ def retest_build(build_id: str) -> dict[str, Any]:
     return run_sandbox_checks(ws)
 
 
+@app.get("/api/database/overview")
+def database_overview() -> dict[str, Any]:
+    """Inspect SQLite database tables, size, recent file versions, memories, and audit trail."""
+    return get_db().get_database_overview()
+
+
+@app.get("/api/memories")
+def search_memories(q: str = "", limit: int = 12) -> dict[str, Any]:
+    """Semantic search over long-term agent memories stored in SQLite."""
+    return {"query": q, "memories": get_db().search_memories(query=q, limit=limit)}
+
+
+@app.post("/api/memories")
+def create_memory(req: MemoryCreateRequest) -> dict[str, Any]:
+    """Persist a new engineering pattern or rule inside SQLite agent memory."""
+    mem = get_db().add_memory(
+        build_id="user_studio",
+        agent_name=req.agent_name,
+        memory_type=req.memory_type,
+        title=req.title,
+        content=req.content,
+        tags=req.tags,
+        importance=0.92,
+    )
+    return {"memory": mem}
+
+
+@app.get("/api/llm/providers")
+def llm_providers() -> dict[str, Any]:
+    """List supported LLM models (Gemini, Groq, Ollama, OpenAI, Anthropic, Local AST) and config status."""
+    return {"providers": list_llm_providers()}
+
+
+@app.post("/api/llm/configure")
+def configure_llm(req: LLMConfigRequest) -> dict[str, Any]:
+    """Persist LLM provider model name, API key, or Ollama base URL into SQLite llm_configs."""
+    saved = get_db().save_llm_config(
+        provider_id=req.provider_id,
+        model_name=req.model_name,
+        api_key=req.api_key,
+        base_url=req.base_url,
+        enabled=True,
+    )
+    return {"config": saved, "providers": list_llm_providers()}
+
+
+@app.post("/api/llm/test")
+def test_llm_connection(req: LLMConfigRequest) -> dict[str, Any]:
+    """Run a live ping test against the selected LLM provider."""
+    res = generate_with_llm(
+        prompt="Respond strictly with: READY",
+        system_prompt="Reply in one word.",
+        provider_id=req.provider_id,
+        model_name=req.model_name or None,
+        api_key=req.api_key or None,
+        timeout_s=10.0,
+    )
+    return res
+
+
 @app.get("/mcp/tools")
 def get_mcp_tools() -> dict[str, Any]:
-    """List the 8 software-factory MCP tools."""
+    """List the 12 enterprise software-factory MCP tools."""
     return {"tools": list_mcp_tools()}
 
 
@@ -187,7 +357,7 @@ def call_mcp_tool(req: MCPToolCallRequest) -> dict[str, Any]:
 
 @app.post("/api/evals/run")
 def run_evals_endpoint() -> dict[str, Any]:
-    """Execute the 15-case benchmark suite on demand."""
+    """Execute the 20-case benchmark suite on demand."""
     return run_factory_evals(write_reports=False)
 
 
@@ -203,9 +373,9 @@ def billing_plans() -> dict[str, Any]:
                 "name": "Starter Local",
                 "price_monthly_usd": 0,
                 "features": [
-                    "Unlimited Zero-COGS FastAPI generation",
-                    "Sandboxed Pytest & Ruff verification",
-                    "Full .zip source export & Dockerfiles",
+                    "Unlimited Zero-COGS 12-File FastAPI + SQLite generation",
+                    "Sandboxed Pytest, Ruff & SQL Migrations",
+                    "Full .zip source export & Docker Compose",
                 ],
             },
             {
@@ -213,9 +383,9 @@ def billing_plans() -> dict[str, Any]:
                 "name": "Pro Software Factory",
                 "price_monthly_usd": 79,
                 "features": [
-                    "All Starter features + Autonomous Self-Healing Repair",
-                    "AST Security Gate & STRIDE Threat Reports",
-                    "Live Interactive App Preview & Editor",
+                    "Multi-Model Neural LLM Hub (Gemini, Groq, Ollama, OpenAI, Claude)",
+                    "SQLite Agent Memory Vault & File Versioning",
+                    "Jira/Linear Sprint Board, ADRs, SBOM & Project .zip Import",
                 ],
             },
             {
@@ -223,8 +393,8 @@ def billing_plans() -> dict[str, Any]:
                 "name": "Enterprise Fleet Factory",
                 "price_monthly_usd": 249,
                 "features": [
-                    "Custom organizational blueprints & white-label repos",
-                    "GitHub Actions CI/CD templates + MCP API access",
+                    "Unlimited BYOK + Self-Hosted Ollama fleet",
+                    "AST SecOps Gate, CycloneDX SBOM & DORA Analytics",
                     "Multi-tenant RBAC & dedicated cloud runner",
                 ],
             },

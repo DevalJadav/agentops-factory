@@ -18,7 +18,7 @@ console = Console()
 
 def cmd_eval() -> int:
     summary = run_factory_evals(write_reports=True)
-    table = Table(title="AgentOps Software Factory — 15-Case Verification Suite")
+    table = Table(title="AgentOps Enterprise Software Factory — 20-Case Verification Suite")
     table.add_column("ID", style="cyan")
     table.add_column("Category")
     table.add_column("Status")
