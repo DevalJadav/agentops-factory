@@ -1,0 +1,131 @@
+{
+  "benchmark": "AgentOps Software Factory 15-Case Verification Suite",
+  "generated_at": "2026-12-10T12:05:33.344453+00:00",
+  "total_cases": 15,
+  "passed_cases": 15,
+  "pass_rate_pct": 100.0,
+  "total_api_cost_usd": 0.0,
+  "total_duration_ms": 24616.45,
+  "cases": [
+    {
+      "case_id": "FAC-01",
+      "category": "Blueprint Synthesis",
+      "name": "Full 6-agent build & pytest gate: SentinelPay",
+      "passed": true,
+      "detail": "files=9, loc=478, pytest=6/6, ruff=True",
+      "duration_ms": 2691.83
+    },
+    {
+      "case_id": "FAC-02",
+      "category": "Blueprint Synthesis",
+      "name": "Full 6-agent build & pytest gate: MediPulse",
+      "passed": true,
+      "detail": "files=9, loc=478, pytest=6/6, ruff=True",
+      "duration_ms": 2742.45
+    },
+    {
+      "case_id": "FAC-03",
+      "category": "Blueprint Synthesis",
+      "name": "Full 6-agent build & pytest gate: QuantGrid",
+      "passed": true,
+      "detail": "files=9, loc=479, pytest=6/6, ruff=True",
+      "duration_ms": 2616.72
+    },
+    {
+      "case_id": "FAC-04",
+      "category": "Blueprint Synthesis",
+      "name": "Full 6-agent build & pytest gate: ShieldGate",
+      "passed": true,
+      "detail": "files=9, loc=478, pytest=6/6, ruff=True",
+      "duration_ms": 2634.92
+    },
+    {
+      "case_id": "FAC-05",
+      "category": "Blueprint Synthesis",
+      "name": "Full 6-agent build & pytest gate: AeroDispatch",
+      "passed": true,
+      "detail": "files=9, loc=478, pytest=6/6, ruff=True",
+      "duration_ms": 2966.39
+    },
+    {
+      "case_id": "FAC-06",
+      "category": "NLP Synthesis",
+      "name": "Custom crypto arbitrage prompt -> tested microservice",
+      "passed": true,
+      "detail": "project=NovaArbitrage, pkg=novaarbitrage, pytest=6/6",
+      "duration_ms": 2750.64
+    },
+    {
+      "case_id": "FAC-07",
+      "category": "Self-Healing Loop",
+      "name": "Fault injection -> failing pytest -> automated AST/polarity patch -> green",
+      "passed": true,
+      "detail": "self_healed=True, events=1, final_pass=True",
+      "duration_ms": 5448.21
+    },
+    {
+      "case_id": "FAC-08",
+      "category": "SecOps AST Gate",
+      "name": "Detects & blocks dangerous eval() primitive via Python AST",
+      "passed": true,
+      "detail": "score=77, approved=False",
+      "duration_ms": 0.2
+    },
+    {
+      "case_id": "FAC-09",
+      "category": "SecOps AST Gate",
+      "name": "Approves clean repo with >= 95 score and A+ grade",
+      "passed": true,
+      "detail": "score=100, grade=A+, type_cov=100.0%",
+      "duration_ms": 0.01
+    },
+    {
+      "case_id": "FAC-10",
+      "category": "Live Runtime",
+      "name": "Dynamic TestClient GET /api/items returns seeded domain records",
+      "passed": true,
+      "detail": "status=200, items=3",
+      "duration_ms": 92.82
+    },
+    {
+      "case_id": "FAC-11",
+      "category": "Live Runtime",
+      "name": "Dynamic TestClient POST /api/items evaluates & persists high-risk score",
+      "passed": true,
+      "detail": "status=200, score=91.97",
+      "duration_ms": 24.98
+    },
+    {
+      "case_id": "FAC-12",
+      "category": "Live Edit & Sim",
+      "name": "Policy simulation endpoint + live file edit & sandbox re-test",
+      "passed": true,
+      "detail": "sim_status=200, post_edit_pytest=6/6",
+      "duration_ms": 2645.55
+    },
+    {
+      "case_id": "FAC-13",
+      "category": "MCP Tool Hub",
+      "name": "8-tool catalog + synthesize_prd_spec & design_clean_architecture",
+      "passed": true,
+      "detail": "tools=8, endpoints=5",
+      "duration_ms": 0.61
+    },
+    {
+      "case_id": "FAC-14",
+      "category": "MCP Tool Hub",
+      "name": "self_heal_code_fault diff + zero-COGS build economics ROI tool",
+      "passed": true,
+      "detail": "repaired=True, cogs=$0.0",
+      "duration_ms": 0.09
+    },
+    {
+      "case_id": "FAC-15",
+      "category": "Artifact Bundle",
+      "name": "Verify exported .zip archive contains all 9 clean project files",
+      "passed": true,
+      "detail": "zip_entries=9, archive=bld_44d22359_sentinel_pay.zip",
+      "duration_ms": 0.97
+    }
+  ]
+}

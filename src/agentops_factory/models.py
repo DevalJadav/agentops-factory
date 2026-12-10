@@ -1,0 +1,182 @@
+"""Pydantic v2 domain models for the Autonomous 6-Agent Software Factory."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class EntityField(BaseModel):
+    name: str
+    field_type: str
+    description: str
+    example: Any
+    unit: str = ""
+    min_value: float | None = None
+    max_value: float | None = None
+
+
+class DomainEntity(BaseModel):
+    name: str
+    slug: str
+    description: str
+    fields: list[EntityField]
+    primary_metric: str
+    metric_label: str = "Domain Score"
+    high_threshold: float = 70.0
+
+
+class EndpointSpec(BaseModel):
+    method: str
+    path: str
+    summary: str
+    request_model: str | None = None
+    response_summary: str
+
+
+class PRDSpec(BaseModel):
+    project_name: str
+    package_slug: str
+    tagline: str
+    domain_category: str
+    target_users: list[str]
+    user_stories: list[str]
+    entities: list[DomainEntity]
+    endpoints: list[EndpointSpec]
+    business_rules: list[str]
+    slos: dict[str, str]
+
+
+class ArchitectureSpec(BaseModel):
+    layout_tree: list[str]
+    mermaid_diagram: str
+    tech_stack: dict[str, str]
+    design_patterns: list[str]
+    threat_model: list[dict[str, str]]
+    data_invariants: list[str]
+
+
+class GeneratedFile(BaseModel):
+    path: str
+    language: str
+    description: str
+    lines_of_code: int
+    sha256: str
+    content: str
+
+
+class HealingEvent(BaseModel):
+    iteration: int
+    fault_type: str
+    file_path: str
+    error_snippet: str
+    fix_applied: str
+    diff_preview: str
+
+
+class TestExecutionReport(BaseModel):
+    passed: bool
+    total_tests: int
+    passed_tests: int
+    failed_tests: int
+    ruff_clean: bool
+    duration_ms: float
+    pytest_stdout: str
+    ruff_stdout: str
+    self_healed: bool = False
+    healing_events: list[HealingEvent] = Field(default_factory=list)
+
+
+class SecurityFinding(BaseModel):
+    rule_id: str
+    severity: str
+    category: str
+    status: str
+    detail: str
+
+
+class ReadinessScorecard(BaseModel):
+    overall_score: int
+    grade: str
+    security_score: int
+    test_score: int
+    type_coverage_pct: float
+    doc_score: int
+    findings: list[SecurityFinding]
+    release_approved: bool
+
+
+class AgentStageTrace(BaseModel):
+    stage_id: str
+    agent_name: str
+    role: str
+    status: str
+    duration_ms: float
+    summary: str
+    artifacts_produced: list[str] = Field(default_factory=list)
+
+
+class FactoryBuildRequest(BaseModel):
+    idea: str = Field(
+        default="Build a real-time payment fraud detection and double-entry ledger API with velocity scoring.",
+        min_length=5,
+        description="Natural-language software product idea or specification",
+    )
+    blueprint_id: str | None = None
+    project_name: str | None = None
+    inject_fault_demo: bool = False
+    stack_profile: str = "fastapi-clean-arch"
+    tenant_id: str = "starter-free"
+
+
+class FactoryBuildResult(BaseModel):
+    build_id: str
+    created_at: str
+    request: FactoryBuildRequest
+    prd: PRDSpec
+    architecture: ArchitectureSpec
+    files: list[GeneratedFile]
+    test_report: TestExecutionReport
+    scorecard: ReadinessScorecard
+    stages: list[AgentStageTrace]
+    zip_download_url: str
+    live_preview_url: str
+    total_loc: int
+    total_duration_ms: float
+    estimated_cloud_cost_saved_usd: float
+    estimated_eng_hours_saved: float
+
+
+class FileEditRequest(BaseModel):
+    path: str
+    content: str
+
+
+class TryEndpointRequest(BaseModel):
+    method: str = "GET"
+    path: str = "/health"
+    payload: dict[str, Any] | None = None
+
+
+class MCPToolCallRequest(BaseModel):
+    tool_name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class BlueprintSpec(BaseModel):
+    blueprint_id: str
+    name: str
+    project_name: str
+    package_slug: str
+    tagline: str
+    domain_category: str
+    default_idea: str
+    target_users: list[str]
+    user_stories: list[str]
+    entity: DomainEntity
+    business_rules: list[str]
+    seed_records: list[dict[str, Any]]
+    scoring_mode: str
+    simulation_presets: list[dict[str, Any]]
+    accent_color: str = "#6366f1"

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+workspaces/
+reports/*.zip
+reports/*.db
+reports/*.html
+!reports/.gitkeep
+!reports/eval_results.json
+!reports/factory_benchmark.md

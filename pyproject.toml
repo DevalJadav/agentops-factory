@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agentops-factory"
+version = "0.1.0"
+description = "Autonomous 6-Agent AI Software Factory: Natural Language to Verified Full-Stack FastAPI Repo, Sandboxed Pytest Self-Healing, AST SecOps Gate & Live App Preview ($0 COGS)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn>=0.32.0",
+  "pydantic>=2.10.0",
+  "httpx>=0.27.0",
+  "rich>=13.9.0",
+  "pytest>=8.3.0",
+  "ruff>=0.8.0",
+]
+
+[project.scripts]
+factory = "agentops_factory.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agentops_factory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*.ipynb", "workspaces/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]

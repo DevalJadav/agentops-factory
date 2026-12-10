@@ -1,0 +1,10 @@
+services:
+  agentops-factory:
+    image: agentops-factory:latest
+    build: .
+    container_name: agentops-factory
+    ports:
+      - "8010:8000"
+    volumes:
+      - ./reports:/app/reports
+    restart: unless-stopped
