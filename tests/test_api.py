@@ -17,7 +17,7 @@ def test_health_and_ide_page() -> None:
     assert h.status_code == 200
     body = h.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.4.0"
+    assert body["version"] == "0.5.0"
     assert body["mcp_tools"] == 12
     assert body["database"] == "sqlite-wal"
 

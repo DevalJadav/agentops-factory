@@ -1,17 +1,17 @@
-# AgentOps Enterprise Software Factory (v0.4.0)
+# AgentOps Enterprise Software Factory (v0.5.0)
 
 **Your autonomous AI software company in a Microsoft Teams-style workspace.**
 Director **Marcus Vance** leads **6 departments (24 AI agents)** divided into parallel project squads (`Squad Alpha`, `Squad Beta`, `Squad Gamma`, `Squad Delta`).
 
 ## How It Works (Real Company Workflow)
 
-1. **Brief the Director (`➕ New Project Brief`)**: Give 1–3 ideas. Director Marcus assigns separate squads and holds a live **Kickoff Meeting** in `#meeting-room`, while employees discuss specs across channels and 1-on-1 DMs (`Marcus ↔ Maya`, `Aria ↔ Luna`, `Ethan ↔ Mia`, `Sam ↔ Kai`).
+1. **Live Internet Research & Kickoff (`➕ New Project Brief`)**: Give 1–3 ideas. Agents query live **Wikipedia**, **GitHub Repositories**, and **HackerNews** threads over HTTPS (`web_research.py`), assign separate squads, and hold a live **Kickoff Meeting** in `#meeting-room`, `#design`, and 1-on-1 DMs (`Marcus ↔ Maya`, `Aria ↔ Luna`, `Ethan ↔ Mia`, `Sam ↔ Kai`).
 2. **Founder Questions & Team Recommendations**: The Director presents 4 structured clarifying questions with `(Recommended)` choices and rationales. You can:
    - Pick your own options and click **Approve Selected & Build**
    - Click **1-Click: Go With Team Recommendations**
    - Or let the **Auto-Approve Countdown Timer** proceed automatically with recommendations if you step away.
 3. **Microsoft Teams Collaboration & `@mention` Chat**: Read every conversation in `#meeting-room`, `#general`, `#design`, `#engineering`, `#qa-security`, and 1-on-1 DMs. Tag `@Kai`, `@Aria`, `@Marcus`, `@Sam`, etc. directly, ask the team to propose mid-project decisions, or request code edits that automatically modify files and re-run `pytest`.
-4. **Custom Multi-Tab Web Applications**: Depending on your brief and Founder choices, teams generate 6 genuinely distinct interactive web apps (`marketplace_swap`, `kanban_crm`, `booking_planner`, `interactive_game`, `ai_copilot_studio`, `ops_command`) across 5 color palettes (`emerald_mint`, `indigo_glass`, `amber_gold`, `rose_neon`, `cyan_slate`), backed by a 14-file Clean Architecture + SQLite 3 WAL codebase (`docs/BUSINESS_PLAN.md`, `docs/PITCH_DECK.md`, `/design-spec`, `pytest` + `ruff`, AST security gate, and downloadable `.zip`).
+4. **6 Distinct Structural App Shells & QA Uniqueness Evaluator**: Depending on live web research, domain brief, and Founder choices, teams generate tailored Pydantic entities (`MarketplaceListing`, `ScheduleBooking`, `PipelineDeal`, `ArenaMatch`, `CopilotTurn`), custom KPIs, human-friendly status labels, and 6 distinct CSS/UX shells (`shell-marketplace`, `shell-kanban`, `shell-scheduler`, `shell-arcade`, `shell-copilot`, `shell-ops`). After `pytest`/`ruff` pass, QA Reviewer **Ava** scores every generated app (0–100) across 5 uniqueness & quality dimensions (`🌐 Research & QA Eval` view).
 
 ## Multi-Brain Free Failover AI (No Credit Card Required)
 

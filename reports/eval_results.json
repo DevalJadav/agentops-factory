@@ -1,11 +1,11 @@
 {
   "benchmark": "AgentOps Enterprise Software Factory 20-Case Verification Suite",
-  "generated_at": "2026-12-10T21:47:56.319224+00:00",
+  "generated_at": "2026-12-10T22:09:50.244534+00:00",
   "total_cases": 20,
   "passed_cases": 20,
   "pass_rate_pct": 100.0,
   "total_api_cost_usd": 0.0,
-  "total_duration_ms": 30361.09,
+  "total_duration_ms": 30758.89,
   "cases": [
     {
       "case_id": "FAC-01",
@@ -13,7 +13,7 @@
       "name": "12-file repo + SQLite + pytest gate: SentinelPay",
       "passed": true,
       "detail": "files=14, loc=690, pytest=6/6, ruff=True",
-      "duration_ms": 2806.9
+      "duration_ms": 2772.13
     },
     {
       "case_id": "FAC-02",
@@ -21,7 +21,7 @@
       "name": "12-file repo + SQLite + pytest gate: MediPulse",
       "passed": true,
       "detail": "files=14, loc=690, pytest=6/6, ruff=True",
-      "duration_ms": 2777.17
+      "duration_ms": 2857.6
     },
     {
       "case_id": "FAC-03",
@@ -29,7 +29,7 @@
       "name": "12-file repo + SQLite + pytest gate: QuantGrid",
       "passed": true,
       "detail": "files=14, loc=691, pytest=6/6, ruff=True",
-      "duration_ms": 2780.11
+      "duration_ms": 2882.95
     },
     {
       "case_id": "FAC-04",
@@ -37,7 +37,7 @@
       "name": "12-file repo + SQLite + pytest gate: ShieldGate",
       "passed": true,
       "detail": "files=14, loc=690, pytest=6/6, ruff=True",
-      "duration_ms": 2829.61
+      "duration_ms": 2820.07
     },
     {
       "case_id": "FAC-05",
@@ -45,7 +45,7 @@
       "name": "12-file repo + SQLite + pytest gate: AeroDispatch",
       "passed": true,
       "detail": "files=14, loc=690, pytest=6/6, ruff=True",
-      "duration_ms": 2932.49
+      "duration_ms": 2912.72
     },
     {
       "case_id": "FAC-06",
@@ -53,7 +53,7 @@
       "name": "Custom crypto arbitrage prompt -> tested SQLite microservice",
       "passed": true,
       "detail": "project=NovaArbitrage, pkg=novaarbitrage, pytest=6/6",
-      "duration_ms": 2715.27
+      "duration_ms": 2788.41
     },
     {
       "case_id": "FAC-07",
@@ -61,7 +61,7 @@
       "name": "Fault injection -> failing pytest -> automated AST patch -> green",
       "passed": true,
       "detail": "self_healed=True, events=1, final_pass=True",
-      "duration_ms": 5500.54
+      "duration_ms": 5669.27
     },
     {
       "case_id": "FAC-08",
@@ -69,7 +69,7 @@
       "name": "Detects & blocks dangerous eval() primitive via Python AST",
       "passed": true,
       "detail": "score=77, approved=False",
-      "duration_ms": 0.41
+      "duration_ms": 0.31
     },
     {
       "case_id": "FAC-09",
@@ -85,7 +85,7 @@
       "name": "Dynamic TestClient GET /api/items returns SQLite-seeded records",
       "passed": true,
       "detail": "status=200, items=4",
-      "duration_ms": 114.96
+      "duration_ms": 90.86
     },
     {
       "case_id": "FAC-11",
@@ -93,7 +93,7 @@
       "name": "POST /api/items evaluates risk & persists across SQLite reload",
       "passed": true,
       "detail": "status=200, persisted=True",
-      "duration_ms": 87.88
+      "duration_ms": 73.96
     },
     {
       "case_id": "FAC-12",
@@ -101,7 +101,7 @@
       "name": "Policy simulation endpoint + live file edit & sandbox re-test",
       "passed": true,
       "detail": "sim_status=200, post_edit_pytest=6/6",
-      "duration_ms": 2834.64
+      "duration_ms": 2826.23
     },
     {
       "case_id": "FAC-13",
@@ -109,7 +109,7 @@
       "name": "12-tool catalog + synthesize_prd_spec & design_clean_architecture",
       "passed": true,
       "detail": "tools=12, endpoints=5",
-      "duration_ms": 7.76
+      "duration_ms": 7.12
     },
     {
       "case_id": "FAC-14",
@@ -117,15 +117,15 @@
       "name": "self_heal diff + SQL migration/ADR generator + ROI tool",
       "passed": true,
       "detail": "repaired=True, sql_ddl=True, cogs=$0.0",
-      "duration_ms": 9.38
+      "duration_ms": 8.89
     },
     {
       "case_id": "FAC-15",
       "category": "Artifact Bundle",
       "name": "Verify .zip archive contains all 14 files incl. SQL, business plan & ADR",
       "passed": true,
-      "detail": "zip_entries=14, archive=bld_7109100c_sentinel_pay.zip",
-      "duration_ms": 1.12
+      "detail": "zip_entries=14, archive=bld_55069768_sentinel_pay.zip",
+      "duration_ms": 1.03
     },
     {
       "case_id": "FAC-16",
@@ -133,7 +133,7 @@
       "name": "Persisted builds, v1/v2 file history, 6 tickets & 2 ADRs",
       "passed": true,
       "detail": "projects=7, versions=2, tickets=6, adrs=2",
-      "duration_ms": 2.69
+      "duration_ms": 2.72
     },
     {
       "case_id": "FAC-17",
@@ -141,7 +141,7 @@
       "name": "Persist engineering lesson & retrieve top-1 via keyword TF-IDF",
       "passed": true,
       "detail": "matches=1, top=Enforce HMAC Webhook Signatures",
-      "duration_ms": 8.14
+      "duration_ms": 7.93
     },
     {
       "case_id": "FAC-18",
@@ -149,7 +149,7 @@
       "name": "Import external codebase -> ruff + pytest + AST + SBOM audit",
       "passed": true,
       "detail": "files=5, pytest=1/1, score=100",
-      "duration_ms": 2128.59
+      "duration_ms": 2234.52
     },
     {
       "case_id": "FAC-19",
@@ -157,7 +157,7 @@
       "name": "Natural-language Co-Pilot adds /api/version -> v2 DB + 6/6 pytest",
       "passed": true,
       "detail": "endpoint_status=200, file_versions=2, pytest=6/6",
-      "duration_ms": 2793.9
+      "duration_ms": 2774.84
     },
     {
       "case_id": "FAC-20",
@@ -165,7 +165,7 @@
       "name": "6 LLM providers catalog + CycloneDX SBOM + DORA Elite metrics",
       "passed": true,
       "detail": "providers=7, sbom_pkgs=8, dora_elite=True",
-      "duration_ms": 2.35
+      "duration_ms": 2.5
     }
   ]
 }

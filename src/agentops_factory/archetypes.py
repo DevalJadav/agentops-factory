@@ -1,4 +1,4 @@
-"""Agent-decided custom multi-view full-stack web application builder (6 distinct domain modes & 5 palettes)."""
+"""Agent-decided custom multi-view full-stack web application builder (6 structural shells, custom domain KPIs, live research)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,99 @@ THEME_PALETTES: dict[str, dict[str, str]] = {
     "cyan_slate": {"bg": "#07111a", "panel": "#0f1d2b", "card": "#15283b", "border": "#223c57", "text": "#f0f9ff", "muted": "#7dd3fc", "accent": "#06b6d4", "accent2": "#3b82f6"},
 }
 
+MODE_PROFILES: dict[str, dict[str, Any]] = {
+    "marketplace_swap": {
+        "layout_shell": "shell-marketplace",
+        "custom_kpis": [
+            {"label": "Catalog Listings", "kind": "total"},
+            {"label": "High-Demand Featured", "kind": "escalated"},
+            {"label": "Avg Demand Index", "kind": "avg"},
+            {"label": "Top Listing Score", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🔥 Featured / High Demand",
+            "WATCH_MEDIUM": "⚡ Active Listing",
+            "NOMINAL_ALLOW": "✅ Verified Offer",
+        },
+    },
+    "kanban_crm": {
+        "layout_shell": "shell-kanban",
+        "custom_kpis": [
+            {"label": "Active Pipeline Deals", "kind": "total"},
+            {"label": "Closing Priority", "kind": "escalated"},
+            {"label": "Avg Deal Momentum", "kind": "avg"},
+            {"label": "Peak Opportunity Score", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🔥 Hot / Closing Soon",
+            "WATCH_MEDIUM": "👀 Negotiation Stage",
+            "NOMINAL_ALLOW": "✅ Qualified Account",
+        },
+    },
+    "booking_planner": {
+        "layout_shell": "shell-scheduler",
+        "custom_kpis": [
+            {"label": "Scheduled Bookings", "kind": "total"},
+            {"label": "Priority Appointments", "kind": "escalated"},
+            {"label": "Avg Slot Utilization", "kind": "avg"},
+            {"label": "Peak Demand Load", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🔴 Peak / Priority Slot",
+            "WATCH_MEDIUM": "🟡 Checked-In Queue",
+            "NOMINAL_ALLOW": "🟢 Open / Confirmed",
+        },
+    },
+    "interactive_game": {
+        "layout_shell": "shell-arcade",
+        "custom_kpis": [
+            {"label": "Recorded Matches", "kind": "total"},
+            {"label": "Champion Tier Runs", "kind": "escalated"},
+            {"label": "Avg Mastery Rating", "kind": "avg"},
+            {"label": "All-Time High Score", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🏆 Champion Rank",
+            "WATCH_MEDIUM": "⚔️ Contender Tier",
+            "NOMINAL_ALLOW": "🎯 Match Cleared",
+        },
+    },
+    "ai_copilot_studio": {
+        "layout_shell": "shell-copilot",
+        "custom_kpis": [
+            {"label": "Logged Sessions", "kind": "total"},
+            {"label": "Policy / Guardrail Reviews", "kind": "escalated"},
+            {"label": "Avg Faithfulness", "kind": "avg"},
+            {"label": "Peak Guardrail Index", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🛡️ Policy Reviewed",
+            "WATCH_MEDIUM": "🔎 Needs Citation",
+            "NOMINAL_ALLOW": "✨ Approved Answer",
+        },
+    },
+    "ops_command": {
+        "layout_shell": "shell-ops",
+        "custom_kpis": [
+            {"label": "Tracked Streams", "kind": "total"},
+            {"label": "Active Interventions", "kind": "escalated"},
+            {"label": "Avg Health Index", "kind": "avg"},
+            {"label": "Peak Signal Intensity", "kind": "max"},
+        ],
+        "status_labels": {
+            "ESCALATE_HIGH": "🚨 Escalate Action",
+            "WATCH_MEDIUM": "⚠️ Watch Telemetry",
+            "NOMINAL_ALLOW": "✅ Nominal SLA",
+        },
+    },
+}
+
+
+def get_mode_profile(app_mode: str) -> dict[str, Any]:
+    """Return structural layout shell, 4 custom domain KPIs, and domain status labels."""
+    return MODE_PROFILES.get(app_mode, MODE_PROFILES["ops_command"])
+
+
 ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
     "ecommerce": {
         "id": "ecommerce",
@@ -23,7 +116,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Publish Listing / Order",
         "sim_label": "Simulate Peak Marketplace Traffic",
         "table_title": "SQLite Transactions & Listings Ledger",
-        "default_tabs": ["Catalog & Matchmaker", "Publish & Ledger", "Stress Simulator", "Agent Architecture"],
+        "default_tabs": ["Catalog & Matchmaker", "Publish & Ledger", "Stress Simulator", "Web Research & Arch"],
     },
     "game_arena": {
         "id": "game_arena",
@@ -34,7 +127,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Save Match Run",
         "sim_label": "Simulate Tournament Difficulty Surge",
         "table_title": "Global SQLite Leaderboard",
-        "default_tabs": ["Play Arena", "Global Leaderboard", "Tournament Sim", "Agent Architecture"],
+        "default_tabs": ["Play Arena", "Global Leaderboard", "Tournament Sim", "Web Research & Arch"],
     },
     "crm_kanban": {
         "id": "crm_kanban",
@@ -45,7 +138,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Add Pipeline Deal",
         "sim_label": "Simulate Q4 Pipeline Pressure",
         "table_title": "CRM Deals & Accounts Table",
-        "default_tabs": ["Kanban Pipeline", "Add Deal & Table", "Funnel Simulator", "Agent Architecture"],
+        "default_tabs": ["Kanban Pipeline", "Add Deal & Table", "Funnel Simulator", "Web Research & Arch"],
     },
     "ai_assistant": {
         "id": "ai_assistant",
@@ -56,7 +149,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Log Prompt Session",
         "sim_label": "Simulate High-Concurrency Prompt Load",
         "table_title": "Saved Copilot Sessions",
-        "default_tabs": ["Assistant Chat", "Prompt Logs & Form", "Load Simulator", "Agent Architecture"],
+        "default_tabs": ["Assistant Chat", "Prompt Logs & Form", "Load Simulator", "Web Research & Arch"],
     },
     "tracker_planner": {
         "id": "tracker_planner",
@@ -67,7 +160,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Create Booking / Entry",
         "sim_label": "Simulate Peak Booking Capacity",
         "table_title": "Bookings & Progress Ledger",
-        "default_tabs": ["Schedule & Queue", "New Booking & Log", "Capacity Simulator", "Agent Architecture"],
+        "default_tabs": ["Schedule & Queue", "New Booking & Log", "Capacity Simulator", "Web Research & Arch"],
     },
     "analytics_dashboard": {
         "id": "analytics_dashboard",
@@ -78,7 +171,7 @@ ARCHETYPE_CATALOG: dict[str, dict[str, Any]] = {
         "cta": "Evaluate New Record",
         "sim_label": "Run Policy Stress Test",
         "table_title": "Real-Time Domain Evaluations",
-        "default_tabs": ["Operations Radar", "Evaluate & Ledger", "Policy Simulator", "Agent Architecture"],
+        "default_tabs": ["Operations Radar", "Evaluate & Ledger", "Policy Simulator", "Web Research & Arch"],
     },
 }
 
@@ -88,7 +181,7 @@ def detect_app_archetype(idea: str, explicit: str | None = None) -> dict[str, An
     if explicit and explicit in ARCHETYPE_CATALOG:
         return ARCHETYPE_CATALOG[explicit]
     lower = idea.lower()
-    if any(k in lower for k in ["ecommerce", "e-commerce", "shop", "store", "marketplace", "swap", "skillswap", "cart", "checkout", "retail", "food", "delivery", "fashion", "bookshop"]):
+    if any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "retail", "food", "delivery", "fashion", "bookshop", "teach", "learn"]):
         return ARCHETYPE_CATALOG["ecommerce"]
     if any(k in lower for k in ["game", "quiz", "trivia", "arcade", "puzzle", "battle", "chess", "leaderboard", "play", "rpg", "tournament"]):
         return ARCHETYPE_CATALOG["game_arena"]
@@ -105,17 +198,26 @@ def default_design_spec_for_idea(
     idea: str,
     archetype: dict[str, Any] | None = None,
     founder_decisions: dict[str, str] | None = None,
+    research: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Construct an AgentDesignSpec dictionary when none is explicitly provided."""
+    """Construct an AgentDesignSpec dict grounded in live research and Founder decisions."""
     arch = archetype or detect_app_archetype(idea)
+    app_mode = str(arch["app_mode"])
+    profile = get_mode_profile(app_mode)
     decisions = founder_decisions or {}
     palette = decisions.get("theme_palette") or str(arch.get("default_palette", "indigo_glass"))
     if palette not in THEME_PALETTES:
         palette = str(arch.get("default_palette", "indigo_glass"))
+    res = research or {}
     return {
-        "app_mode": arch["app_mode"],
+        "app_mode": app_mode,
         "archetype_id": arch["id"],
+        "layout_shell": res.get("layout_shell") or profile["layout_shell"],
         "theme_palette": palette,
+        "custom_kpis": res.get("custom_kpis") or profile["custom_kpis"],
+        "status_labels": res.get("status_labels") or profile["status_labels"],
+        "live_sources": res.get("live_sources") or [],
+        "research_summary": res.get("summary") or f"Tailored {app_mode} design for `{idea[:90]}`.",
         "nav_tabs": list(arch["default_tabs"]),
         "core_modules": [
             "Clean Architecture Domain Engine (SQLite 3 WAL)",
@@ -131,44 +233,44 @@ def default_design_spec_for_idea(
             {"method": "POST", "path": "/api/items", "summary": "Score, validate & store new record"},
             {"method": "GET", "path": "/api/analytics", "summary": "Real-time KPI aggregations"},
             {"method": "POST", "path": "/api/simulate", "summary": "What-if stress simulation"},
-            {"method": "GET", "path": "/design-spec", "summary": "Approved agent architecture & Founder choices"},
+            {"method": "GET", "path": "/design-spec", "summary": "Approved agent architecture, live web research & Founder choices"},
         ],
         "founder_decisions": decisions,
-        "architecture_summary": f"Custom {arch['app_mode']} interface designed for `{idea[:90]}`.",
-        "ux_wireframe_notes": f"Multi-tab layout with `{palette}` palette tailored to user workflow.",
+        "architecture_summary": f"Custom `{profile['layout_shell']}` (`{app_mode}`) interface grounded in live web research for `{idea[:90]}`.",
+        "ux_wireframe_notes": f"Structural shell `{profile['layout_shell']}` with `{palette}` palette and domain-specific KPI strips.",
     }
 
 
-def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
+def _mode_workspace_html(app_mode: str) -> str:
     """Return genuinely distinct primary tab workspace HTML for each of the 6 application modes."""
     if app_mode == "marketplace_swap":
         return """
-        <div class="card" style="margin-bottom:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div>
-              <div style="font-weight:700;font-size:15px;">🛒 Interactive Exchange Catalog &amp; Smart Matchmaker</div>
-              <div class="muted">Filter live SQLite offerings, trade credits, or checkout directly into the database</div>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="badge" id="walletPill">💳 Credits / Cart: 5 credits</span>
-              <input id="catSearch" placeholder="Search listings..." oninput="renderPrimaryMode()" style="width:180px;margin:0;"/>
-              <select id="catFilter" onchange="renderPrimaryMode()" style="width:140px;margin:0;">
-                <option value="ALL">All Statuses</option>
-                <option value="NOMINAL_ALLOW">Verified / Ready</option>
-                <option value="WATCH_MEDIUM">In Review</option>
-                <option value="ESCALATE_HIGH">High Priority</option>
-              </select>
-            </div>
+        <div class="heroBanner shellHero-mkt">
+          <div>
+            <div style="font-weight:700;font-size:16px;">🛒 Interactive Exchange Catalog &amp; Smart Matchmaker</div>
+            <div class="muted">Filter live SQLite offerings, trade credits, or checkout directly into the database</div>
           </div>
-          <div id="catalogGrid" class="cards3" style="margin-top:14px;"></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span class="badge" id="walletPill">💳 Credits / Cart: 5 credits</span>
+            <input id="catSearch" placeholder="Search listings..." oninput="renderPrimaryMode()" style="width:170px;margin:0;"/>
+            <select id="catFilter" onchange="renderPrimaryMode()" style="width:150px;margin:0;">
+              <option value="ALL">All Offerings</option>
+              <option value="ESCALATE_HIGH">Featured / Hot</option>
+              <option value="WATCH_MEDIUM">Active Listings</option>
+              <option value="NOMINAL_ALLOW">Verified Offers</option>
+            </select>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <div id="catalogGrid" class="cards3"></div>
         </div>
         <div class="grid2eq">
           <div class="card">
-            <div style="font-weight:700;margin-bottom:8px;">⚡ Quick Action Bundles</div>
+            <div style="font-weight:700;margin-bottom:8px;">⚡ Quick Exchange Actions</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btnSm" onclick="marketAction('Starter Exchange Listing', 149, 1, 1)">+ Publish Starter ($149 / 1 cr)</button>
-              <button type="button" class="btnSm sec" onclick="marketAction('Pro Skill / Bundle Offer', 4800, 3, 2)">+ Featured Swap (+2 cr)</button>
-              <button type="button" class="btnSm sec" onclick="marketAction('High-Demand Bulk Request', 18500, 8, -1)">Order Express (-1 cr)</button>
+              <button type="button" class="btnSm" onclick="marketAction('Starter Exchange Offer', 950, 2, 1)">+ Publish Starter (+1 cr)</button>
+              <button type="button" class="btnSm sec" onclick="marketAction('Featured Swap Session', 13500, 16, 2)">+ Featured Listing (+2 cr)</button>
+              <button type="button" class="btnSm sec" onclick="marketAction('Instant Bundle Checkout', 6400, 9, -1)">Reserve Swap (-1 cr)</button>
             </div>
             <div id="matchBox" style="margin-top:12px;font-size:12.5px;color:var(--accent2);"></div>
           </div>
@@ -180,18 +282,18 @@ def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
 
     if app_mode == "interactive_game":
         return """
-        <div class="card" style="margin-bottom:14px;border-color:var(--accent);">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div>
-              <div style="font-weight:700;font-size:16px;">🎮 Interactive Multi-Round Challenge Arena</div>
-              <div class="muted">Play tactical rounds to build streak multipliers, then commit your high score to SQLite</div>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span class="badge" id="arenaScorePill">Score: 0 pts</span>
-              <span class="badge" id="arenaComboPill">Combo: x1 • Round 0/5</span>
-            </div>
+        <div class="heroBanner shellHero-arc">
+          <div>
+            <div style="font-weight:700;font-size:16px;">🎮 Interactive Multi-Round Challenge Arena</div>
+            <div class="muted">Play tactical rounds to build streak multipliers, then commit your high score to SQLite</div>
           </div>
-          <div class="grid2eq" style="margin-top:14px;">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="badge" id="arenaScorePill">Score: 0 pts</span>
+            <span class="badge" id="arenaComboPill">Combo: x1 • Round 0/5</span>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:14px;border-color:var(--accent);">
+          <div class="grid2eq">
             <div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
                 <button type="button" class="btnSm" onclick="arenaTurn('Safe Focus', 15, true)">🛡️ Safe Move (+15)</button>
@@ -213,18 +315,18 @@ def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
 
     if app_mode == "kanban_crm":
         return """
-        <div class="card" style="margin-bottom:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div>
-              <div style="font-weight:700;font-size:15px;">📋 4-Stage Interactive Kanban Pipeline</div>
-              <div class="muted">Manage deals &amp; accounts across stages — click Advance to promote cards or add deals directly</div>
-            </div>
-            <div style="display:flex;gap:8px;">
-              <input id="quickDealName" placeholder="Quick Deal / Client Name..." style="width:200px;margin:0;"/>
-              <button type="button" class="btnSm" onclick="addQuickDeal()">+ Add Card</button>
-            </div>
+        <div class="heroBanner shellHero-kan">
+          <div>
+            <div style="font-weight:700;font-size:16px;">📋 4-Stage Interactive Kanban Pipeline</div>
+            <div class="muted">Manage deals &amp; accounts across stages — click Advance to promote cards or add deals directly</div>
           </div>
-          <div id="kanbanBoard" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;"></div>
+          <div style="display:flex;gap:8px;">
+            <input id="quickDealName" placeholder="Quick Deal / Client Name..." style="width:200px;margin:0;"/>
+            <button type="button" class="btnSm" onclick="addQuickDeal()">+ Add Card</button>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <div id="kanbanBoard" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;"></div>
         </div>
         <div class="card">
           <div style="font-weight:700;margin-bottom:8px;">📈 Pipeline Conversion Funnel</div>
@@ -233,13 +335,16 @@ def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
 
     if app_mode == "booking_planner":
         return """
+        <div class="heroBanner shellHero-sch">
+          <div>
+            <div style="font-weight:700;font-size:16px;">📅 Interactive Daily Time-Slot Schedule &amp; Live Queue</div>
+            <div class="muted">Click any open time slot to reserve and persist immediately to SQLite</div>
+          </div>
+          <span class="badge" id="slotBookedCount">Slots Available</span>
+        </div>
         <div class="grid2eq" style="margin-bottom:14px;">
           <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <div style="font-weight:700;font-size:15px;">📅 Interactive Daily Time-Slot Schedule</div>
-              <span class="badge" id="slotBookedCount">Slots Available</span>
-            </div>
-            <div class="muted" style="margin-bottom:10px;">Click any open time slot to reserve and persist immediately to SQLite</div>
+            <div style="font-weight:700;font-size:15px;margin-bottom:10px;">🗓️ Available Time Slots</div>
             <div id="timeSlotsGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;"></div>
           </div>
           <div class="card">
@@ -256,9 +361,15 @@ def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
 
     if app_mode == "ai_copilot_studio":
         return """
+        <div class="heroBanner shellHero-cop">
+          <div>
+            <div style="font-weight:700;font-size:16px;">🤖 Interactive Domain AI Assistant Thread</div>
+            <div class="muted">Guided multi-turn workflows persisted to SQLite with guardrail confidence scoring</div>
+          </div>
+          <span class="badge">✨ Guardrail Monitor Active</span>
+        </div>
         <div class="grid2eq" style="margin-bottom:14px;">
           <div class="card" style="display:flex;flex-direction:column;">
-            <div style="font-weight:700;font-size:15px;margin-bottom:8px;">🤖 Interactive Domain AI Assistant Thread</div>
             <div id="assistantThread" class="subBox" style="height:260px;overflow:auto;margin-bottom:10px;"></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
               <button type="button" class="btnSm sec" onclick="runPlaybook('Diagnostic health scan & bottleneck report')">🩺 Diagnostic Scan</button>
@@ -277,10 +388,16 @@ def _mode_workspace_html(app_mode: str, archetype: dict[str, Any]) -> str:
         </div>"""
 
     return """
+    <div class="heroBanner shellHero-ops">
+      <div>
+        <div style="font-weight:700;font-size:16px;">📡 Live Operations Command &amp; Factor Radar</div>
+        <div class="muted">Weighted domain contribution breakdown and automated rule interventions</div>
+      </div>
+      <span class="badge">⚙️ Real-Time Engine</span>
+    </div>
     <div class="grid2eq" style="margin-bottom:14px;">
       <div class="card">
-        <div style="font-weight:700;font-size:15px;margin-bottom:8px;">📡 Factor Contribution Radar (Live SQLite)</div>
-        <div class="muted" style="margin-bottom:10px;">Weighted metric contribution across latest evaluated domain records</div>
+        <div style="font-weight:700;font-size:15px;margin-bottom:8px;">📊 Factor Contribution Radar (Live SQLite)</div>
         <div id="radarBars"></div>
       </div>
       <div class="card">
@@ -294,16 +411,25 @@ def build_archetype_html_template(
     archetype: dict[str, Any],
     design_spec: dict[str, Any] | None = None,
 ) -> str:
-    """Return a rich, multi-tab interactive web app shaped by the agents' design_spec and Founder choices."""
+    """Return a rich, multi-tab interactive web app shaped by live research, DesignSpec & Founder choices."""
     spec = design_spec or default_design_spec_for_idea("", archetype=archetype)
     app_mode = str(spec.get("app_mode") or archetype.get("app_mode", "ops_command"))
+    profile = get_mode_profile(app_mode)
+    layout_shell = str(spec.get("layout_shell") or profile["layout_shell"])
     palette_id = str(spec.get("theme_palette") or archetype.get("default_palette", "indigo_glass"))
     pal = THEME_PALETTES.get(palette_id, THEME_PALETTES["indigo_glass"])
-    tabs = spec.get("nav_tabs") or archetype.get("default_tabs") or ["Workspace", "Create & Ledger", "Simulator", "Architecture"]
+    tabs = spec.get("nav_tabs") or archetype.get("default_tabs") or ["Workspace", "Create & Ledger", "Simulator", "Web Research & Arch"]
     if len(tabs) < 4:
-        tabs = ["Workspace", "Create & Ledger", "Simulator", "Architecture"]
+        tabs = ["Workspace", "Create & Ledger", "Simulator", "Web Research & Arch"]
 
-    mode_html = _mode_workspace_html(app_mode, archetype)
+    if "custom_kpis" not in spec or not spec["custom_kpis"]:
+        spec["custom_kpis"] = profile["custom_kpis"]
+    if "status_labels" not in spec or not spec["status_labels"]:
+        spec["status_labels"] = profile["status_labels"]
+    if "layout_shell" not in spec:
+        spec["layout_shell"] = layout_shell
+
+    mode_html = _mode_workspace_html(app_mode)
     spec_json_safe = json.dumps(spec).replace("</", "<\\/")
 
     raw = '''<!DOCTYPE html>
@@ -318,6 +444,12 @@ def build_archetype_html_template(
   body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:16px 20px; }
   .hdr { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--border); padding-bottom:12px; margin-bottom:12px; }
   .badge { background:rgba(99,102,241,0.16); color:var(--text); border:1px solid var(--accent); padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:600; }
+  .heroBanner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 16px; border-radius:12px; margin-bottom:14px; border:1px solid var(--border); background:linear-gradient(135deg, var(--panel), var(--card)); }
+  body.shell-marketplace .card { border-radius:16px; }
+  body.shell-arcade .card { border-width:2px; border-style:solid; }
+  body.shell-scheduler .heroBanner { border-left:5px solid var(--accent); }
+  body.shell-kanban .heroBanner { border-top:4px solid var(--accent); }
+  body.shell-copilot .heroBanner { box-shadow:0 0 18px rgba(6,182,212,0.15); }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:10px; }
   .tabBtn { width:auto; margin:0; background:var(--panel); color:var(--text); border:1px solid var(--border); padding:8px 14px; border-radius:8px; cursor:pointer; font-size:12.5px; font-weight:600; }
   .tabBtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -347,7 +479,7 @@ def build_archetype_html_template(
   .NOMINAL_ALLOW { background:rgba(16,185,129,.18); color:#6ee7b7; }
 </style>
 </head>
-<body>
+<body class="__LAYOUT_SHELL__">
   <div class="hdr">
     <div>
       <div style="font-size:20px;font-weight:700;">__PROJECT_NAME__</div>
@@ -356,6 +488,7 @@ def build_archetype_html_template(
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <span class="badge">__ARCHETYPE_BADGE__</span>
       <span class="badge">Palette: __PALETTE_ID__</span>
+      <span class="badge">Shell: __LAYOUT_SHELL__</span>
     </div>
   </div>
 
@@ -418,6 +551,7 @@ let walletCredits = 5, arenaPoints = 0, arenaCombo = 1, arenaRound = 0;
 let bookedSlots = {}, stageOverrides = {};
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const statusLabel = (raw) => (DESIGN_SPEC.status_labels && DESIGN_SPEC.status_labels[raw]) || raw;
 
 function switchTab(idx, btn) {
   document.querySelectorAll(".tabBtn").forEach(b => b.classList.remove("active"));
@@ -472,19 +606,31 @@ async function refresh() {
   const [items, kpis] = await Promise.all([apiCall("/api/items"), apiCall("/api/analytics")]);
   ITEMS = items || [];
   KPIS = kpis || {};
-  document.getElementById("kpis").innerHTML = `
-    <div class="card"><div class="kpi-lbl">Total Records</div><div class="kpi-val">${KPIS.total_records}</div></div>
-    <div class="card"><div class="kpi-lbl">Priority / Flagged</div><div class="kpi-val" style="color:#f87171">${KPIS.escalated_count} (${KPIS.escalation_rate_pct}%)</div></div>
-    <div class="card"><div class="kpi-lbl">Average Score</div><div class="kpi-val">${KPIS["avg_" + META.primary_metric]}</div></div>
-    <div class="card"><div class="kpi-lbl">Threshold</div><div class="kpi-val">${KPIS.threshold}</div></div>
-  `;
+  const specs = DESIGN_SPEC.custom_kpis || [
+    { label: "Records", kind: "total" },
+    { label: "Highlighted", kind: "escalated" },
+    { label: "Average Index", kind: "avg" },
+    { label: "Peak Score", kind: "max" },
+  ];
+  const valMap = {
+    total: KPIS.total_records,
+    escalated: `${KPIS.escalated_count} (${KPIS.escalation_rate_pct}%)`,
+    avg: KPIS["avg_" + META.primary_metric],
+    max: KPIS["max_" + META.primary_metric],
+  };
+  document.getElementById("kpis").innerHTML = specs.map((k, idx) => `
+    <div class="card">
+      <div class="kpi-lbl">${esc(k.label)}</div>
+      <div class="kpi-val" style="${idx===1 ? "color:var(--accent2);" : ""}">${valMap[k.kind] ?? KPIS.total_records}</div>
+    </div>`).join("");
+
   const idField = META.fields[0].name;
-  document.getElementById("tblHead").innerHTML = `<th>${esc(idField)}</th><th>${esc(META.primary_metric)}</th><th>Status</th><th>Detail</th>`;
+  document.getElementById("tblHead").innerHTML = `<th>${esc(idField)}</th><th>${esc(META.primary_metric)}</th><th>Stage / Status</th><th>Detail</th>`;
   document.getElementById("tblBody").innerHTML = ITEMS.map(r => `
     <tr>
       <td><code>${esc(r[idField])}</code></td>
       <td><b>${r[META.primary_metric]}</b></td>
-      <td><span class="pill ${r.status}">${esc(r.status)}</span></td>
+      <td><span class="pill ${r.status}">${esc(statusLabel(r.status))}</span></td>
       <td class="muted">${esc(r.label)}</td>
     </tr>
   `).join("");
@@ -507,10 +653,10 @@ function renderPrimaryMode() {
         <div class="subBox">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <b>${esc(x[idField])}</b>
-            <span class="pill ${x.status}">${esc(x.status)}</span>
+            <span class="pill ${x.status}">${esc(statusLabel(x.status))}</span>
           </div>
           <div style="margin:6px 0;font-weight:600;">${esc(x.label)}</div>
-          <div class="muted">${esc(mKey)}: <b>${x[mKey]}</b> · Slot #${idx + 1}</div>
+          <div class="muted">${esc(mKey)}: <b>${x[mKey]}</b> · Offering #${idx + 1}</div>
           <button type="button" class="btnSm" style="margin-top:8px;" onclick="marketAction('Swap / Book: ${esc(x[idField])}', 2400, 2, 1)">🔄 Trade / Book (+1 cr)</button>
         </div>
       `).join("") || '<div class="muted">No matching offerings.</div>';
@@ -518,7 +664,7 @@ function renderPrimaryMode() {
     const wp = document.getElementById("walletPill");
     if (wp) wp.textContent = "💳 Credits / Cart: " + walletCredits + " credits";
     const mb = document.getElementById("matchBox");
-    if (mb && sorted.length >= 2) mb.textContent = `Recommended Match: Pair "${sorted[0].label}" (${sorted[0][idField]}) with "${sorted[sorted.length-1].label}".`;
+    if (mb && sorted.length >= 2) mb.textContent = `Recommended Swap Match: Pair "${sorted[0].label}" with "${sorted[sorted.length-1].label}".`;
     const pod = document.getElementById("podiumMini");
     if (pod) pod.innerHTML = sorted.slice(0, 3).map((x, i) => `<div style="padding:5px 0;border-bottom:1px solid var(--border);">${["🥇","🥈","🥉"][i]} <b>${esc(x[idField])}</b> — ${esc(x.label)} (${x[mKey]})</div>`).join("");
   }
@@ -530,7 +676,7 @@ function renderPrimaryMode() {
         <div style="font-size:18px;">${["🥇 #1","🥈 #2","🥉 #3","#4","#5","#6"][i] || ("#" + (i+1))}</div>
         <b>${esc(x[idField])}</b>
         <div class="muted">${esc(x.label)}</div>
-        <div style="font-size:18px;font-weight:700;margin-top:4px;color:var(--accent2);">${x[mKey]} score</div>
+        <div style="font-size:18px;font-weight:700;margin-top:4px;color:var(--accent2);">${x[mKey]} mastery</div>
       </div>`).join("");
   }
 
@@ -586,7 +732,7 @@ function renderPrimaryMode() {
       document.getElementById("goalPctText").textContent = pct + "% Optimal";
     }
     const ql = document.getElementById("queueLanes");
-    if (ql) ql.innerHTML = ITEMS.slice(0, 5).map(x => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;"><span><b>${esc(x[idField])}</b> — ${esc(x.label)}</span><span class="pill ${x.status}">${esc(x.status)}</span></div>`).join("");
+    if (ql) ql.innerHTML = ITEMS.slice(0, 5).map(x => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;"><span><b>${esc(x[idField])}</b> — ${esc(x.label)}</span><span class="pill ${x.status}">${esc(statusLabel(x.status))}</span></div>`).join("");
   }
 
   else if (APP_MODE === "ai_copilot_studio") {
@@ -595,7 +741,7 @@ function renderPrimaryMode() {
       th.innerHTML = ITEMS.slice(0, 6).reverse().map(x => `
         <div style="margin-bottom:8px;">
           <div style="font-weight:600;color:var(--accent2);">👤 Prompt: ${esc(x.label)}</div>
-          <div class="muted">🤖 Guardrail Score: <b>${x[mKey]}</b> (${esc(x.status)}) — ${esc(x.recommendation)}</div>
+          <div class="muted">🤖 Guardrail Index: <b>${x[mKey]}</b> (${esc(statusLabel(x.status))})</div>
         </div>`).join("");
       th.scrollTop = 1e9;
     }
@@ -614,7 +760,7 @@ function renderPrimaryMode() {
         </div>`).join("");
     }
     const inf = document.getElementById("interventionFeed");
-    if (inf) inf.innerHTML = ITEMS.slice(0, 5).map(x => `<div class="subBox" style="margin-bottom:6px;"><span class="pill ${x.status}">${esc(x.status)}</span> <b>${esc(x[idField])}</b> — ${esc(x.recommendation)}</div>`).join("");
+    if (inf) inf.innerHTML = ITEMS.slice(0, 5).map(x => `<div class="subBox" style="margin-bottom:6px;"><span class="pill ${x.status}">${esc(statusLabel(x.status))}</span> <b>${esc(x[idField])}</b> — ${esc(x.label)}</div>`).join("");
   }
 }
 
@@ -625,16 +771,23 @@ function renderArchTab() {
   const decHtml = Object.keys(dec).length
     ? Object.entries(dec).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join("")
     : "<li>Standard agent-recommended Clean Architecture applied.</li>";
-  const tblHtml = (DESIGN_SPEC.db_tables || []).map(t => `<li><code>${esc(t.name)}</code> — ${esc(t.purpose)}</li>`).join("");
+  const srcs = DESIGN_SPEC.live_sources || [];
+  const srcHtml = srcs.length
+    ? srcs.map(s => `<li><b>[${esc(s.source)}]</b> <a href="${esc(s.url)}" target="_blank" style="color:var(--accent2);">${esc(s.title)}</a> — <span class="muted">${esc(s.snippet)}</span></li>`).join("")
+    : "<li>Domain pattern heuristics applied.</li>";
+  const ev = DESIGN_SPEC.evaluation_report || {};
+  const evalHtml = ev.summary
+    ? `<p><b>${esc(ev.summary)}</b></p><ul>${Object.entries(ev.breakdown || {}).map(([k,v]) => `<li><code>${esc(k)}</code>: ${v}</li>`).join("")}</ul>`
+    : `<p class="muted">${esc(DESIGN_SPEC.research_summary || "")}</p>`;
   const apiHtml = (DESIGN_SPEC.api_contracts || []).map(c => `<li><code>${esc(c.method)} ${esc(c.path)}</code> — ${esc(c.summary)}</li>`).join("");
   box.innerHTML = `
-    <h3 style="margin-top:0;">🏛️ Agent Architecture &amp; Founder Decisions</h3>
+    <h3 style="margin-top:0;">🌐 Live Internet Research, QA Quality Eval &amp; Architecture</h3>
     <p class="muted">${esc(DESIGN_SPEC.architecture_summary || "")}</p>
     <div class="grid2eq">
-      <div class="subBox"><b>Approved Founder Choices</b><ul>${decHtml}</ul></div>
-      <div class="subBox"><b>Core Modules &amp; UX Notes</b><p>${esc(DESIGN_SPEC.ux_wireframe_notes || "")}</p><ul>${(DESIGN_SPEC.core_modules||[]).map(m=>`<li>${esc(m)}</li>`).join("")}</ul></div>
-      <div class="subBox"><b>SQLite Tables</b><ul>${tblHtml}</ul></div>
-      <div class="subBox"><b>REST API Endpoints</b><ul>${apiHtml}</ul></div>
+      <div class="subBox"><b>🌐 Internet Research Sources</b><ul>${srcHtml}</ul></div>
+      <div class="subBox"><b>🧪 QA App Uniqueness &amp; Quality Eval</b>${evalHtml}</div>
+      <div class="subBox"><b>👑 Approved Founder Choices</b><ul>${decHtml}</ul></div>
+      <div class="subBox"><b>⚡ REST API Contracts</b><ul>${apiHtml}</ul></div>
     </div>`;
 }
 
@@ -657,6 +810,12 @@ async function marketAction(lbl, val, mult, creditDelta) {
 function advanceDeal(idVal, nextStage) {
   stageOverrides[idVal] = nextStage;
   renderPrimaryMode();
+}
+async function addQuickDeal() {
+  const inp = document.getElementById("quickDealName");
+  const title = (inp ? inp.value.trim() : "") || "New Agency Deal";
+  await quickSubmit(title, 12800, 14);
+  if (inp) inp.value = "";
 }
 async function bookTimeSlot(slot) {
   bookedSlots[slot] = "Confirmed (" + new Date().toLocaleTimeString() + ")";
@@ -709,6 +868,7 @@ boot();
         .replace("__PAL_ACCENT__", pal["accent"])
         .replace("__PAL_ACCENT2__", pal["accent2"])
         .replace("__PALETTE_ID__", palette_id)
+        .replace("__LAYOUT_SHELL__", layout_shell)
         .replace("__TAB0__", str(tabs[0]))
         .replace("__TAB1__", str(tabs[1]))
         .replace("__TAB2__", str(tabs[2]))

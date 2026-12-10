@@ -132,8 +132,15 @@ def test_director_kickoff_founder_answers_teams_channels_and_custom_apps() -> No
     prev2 = client.get(f"/api/builds/{projs[2]['project_id']}/preview").text
     assert "Interactive Exchange Catalog" in prev0
     assert "Palette: amber_gold" in prev0
+    assert "shell-marketplace" in prev0
+    assert "Priority / Flagged" not in prev0
+    assert "Catalog Listings" in prev0
     assert "Interactive Daily Time-Slot Schedule" in prev1
+    assert "shell-scheduler" in prev1
     assert "4-Stage Interactive Kanban Pipeline" in prev2
+    assert "shell-kanban" in prev2
+    assert b0["evaluation_report"]["overall_score"] >= 90
+    assert b0["evaluation_report"]["passed"] is True
 
     spec_resp = client.post(
         f"/api/builds/{projs[0]['project_id']}/try-endpoint",
@@ -203,3 +210,47 @@ def test_parallel_launch_and_war_room_chat() -> None:
     data = chat.json()
     assert data["reply"]
     assert any(m["department"] == "founder" for m in data["messages"])
+
+
+def test_web_research_bespoke_entities_and_quality_eval() -> None:
+    from agentops_factory.archetypes import (
+        build_archetype_html_template,
+        default_design_spec_for_idea,
+    )
+    from agentops_factory.blueprints import extract_blueprint_from_idea
+    from agentops_factory.web_research import evaluate_generated_app, run_internet_research
+
+    bp_mkt = extract_blueprint_from_idea("SkillSwap Arena: skill trading marketplace with credits")
+    bp_sch = extract_blueprint_from_idea("MediQueue: clinic patient booking calendar and queue")
+    bp_crm = extract_blueprint_from_idea("LeadNest: agency crm kanban pipeline for deals")
+    bp_gam = extract_blueprint_from_idea("TriviaClash: quiz game tournament with global leaderboard")
+
+    assert bp_mkt.entity.name == "MarketplaceListing"
+    assert bp_sch.entity.name == "ScheduleBooking"
+    assert bp_crm.entity.name == "PipelineDeal"
+    assert bp_gam.entity.name == "ArenaMatch"
+    assert all("OPS-9001" not in str(bp.seed_records) for bp in (bp_mkt, bp_sch, bp_crm, bp_gam))
+
+    def fake_get(url: str, **kwargs: object) -> httpx.Response:
+        if "wikipedia.org" in url:
+            return httpx.Response(200, request=httpx.Request("GET", url), json={"query": {"search": [{"title": "Time-based currency", "snippet": "Skill exchange system"}]}})
+        if "api.github.com" in url:
+            return httpx.Response(200, request=httpx.Request("GET", url), json={"items": [{"full_name": "skillswap/core", "stargazers_count": 420, "html_url": "https://github.com/skillswap/core", "description": "Peer skill exchange"}]})
+        if "hn.algolia.com" in url:
+            return httpx.Response(200, request=httpx.Request("GET", url), json={"hits": [{"objectID": "123", "title": "Peer Skill Exchange Launch", "points": 99}]})
+        raise AssertionError(url)
+
+    with patch("agentops_factory.web_research.httpx.get", fake_get):
+        res = run_internet_research("SkillSwap Arena: skill trading marketplace", allow_network=True)
+
+    assert res["live_web_hits"] == 3
+    assert {s["source"] for s in res["live_sources"]} == {"Wikipedia", "GitHub", "HackerNews"}
+    assert res["layout_shell"] == "shell-marketplace"
+    assert len(res["custom_kpis"]) == 4
+
+    spec = default_design_spec_for_idea("SkillSwap Arena", research=res)
+    html = build_archetype_html_template(detect_app_archetype("SkillSwap Arena"), design_spec=spec)
+    ev = evaluate_generated_app("SkillSwap Arena", html, bp_mkt, spec, research=res, test_passed=True)
+    assert ev["overall_score"] >= 95
+    assert ev["grade"] == "A+"
+

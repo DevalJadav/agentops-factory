@@ -207,6 +207,8 @@ def generate_with_llm(
             eff_timeout = min(timeout_s, 3.0) if chosen == "ollama-local" else timeout_s
             with httpx.Client(timeout=eff_timeout) as client:
                 if chosen == "pollinations-free":
+                    from urllib.parse import quote
+
                     resp = client.post(
                         "https://text.pollinations.ai/openai",
                         headers={"Referer": "https://agentops-company.local", "Content-Type": "application/json"},
@@ -218,10 +220,16 @@ def generate_with_llm(
                             ],
                         },
                     )
-                    if resp.status_code == 402:
-                        raise RuntimeError("Pollinations anonymous cooldown active (retry after 45s)")
-                    resp.raise_for_status()
-                    text = resp.json()["choices"][0]["message"]["content"]
+                    if resp.status_code in {402, 429}:
+                        get_url = f"https://text.pollinations.ai/{quote((system_prompt + ' ' + prompt)[:500])}"
+                        get_resp = client.get(get_url, headers={"Referer": "https://agentops-company.local"})
+                        if get_resp.status_code in {402, 429}:
+                            raise RuntimeError("Pollinations anonymous cooldown active (retry after 45s)")
+                        get_resp.raise_for_status()
+                        text = get_resp.text
+                    else:
+                        resp.raise_for_status()
+                        text = resp.json()["choices"][0]["message"]["content"]
 
                 elif chosen == "google-gemini":
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{resolved_model}:generateContent"

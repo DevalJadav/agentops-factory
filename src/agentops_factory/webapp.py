@@ -71,13 +71,13 @@ def render_factory_ide() -> str:
 <body>
 <header>
   <div>
-    <h1>🏢 AgentOps Enterprise Software Factory <span class="badge">v0.4.0 Teams</span></h1>
-    <div class="sub">Director Kickoff Meetings · Founder Q&amp;A · Multi-Team Parallel Delivery · Free Failover AI Router</div>
+    <h1>🏢 AgentOps Enterprise Software Factory <span class="badge">v0.5.0 Teams</span></h1>
+    <div class="sub">Live Internet Research · Director Kickoff Meetings · Founder Q&amp;A · Multi-Team Parallel Delivery</div>
   </div>
   <div class="hdrRight">
     <select id="brainSelect" title="Primary AI Router (fails over automatically when needed)" style="width:auto;">
-      <option value="auto">🔄 Smart Auto Failover (Groq → Gemini → Ollama → Built-in)</option>
-      <option value="multi-failover">🌐 Full Cloud Failover (+ Pollinations Zero-Key)</option>
+      <option value="multi-failover" selected>🌐 Live Internet Research + Multi-Brain Failover</option>
+      <option value="auto">🔄 Key-Only Failover (Groq → Gemini → Ollama → Built-in)</option>
       <option value="groq-cloud">⚡ Groq LPU Free Tier (Email key)</option>
       <option value="google-gemini">✨ Google Gemini Flash (Email key)</option>
       <option value="ollama-local">🖥️ Ollama Local (qwen2.5-coder:1.5b)</option>
@@ -109,6 +109,7 @@ def render_factory_ide() -> str:
     <div>
       <div class="secHdr"><span>Project Deliverables</span></div>
       <div class="chanItem" data-view="deliver:app" onclick="switchView('deliver:app')">🚀 Live Web App</div>
+      <div class="chanItem" data-view="deliver:research" onclick="switchView('deliver:research')">🌐 Research &amp; QA Eval</div>
       <div class="chanItem" data-view="deliver:arch" onclick="switchView('deliver:arch')">📐 Architecture &amp; DB</div>
       <div class="chanItem" data-view="deliver:biz" onclick="switchView('deliver:biz')">📈 Business Plan &amp; Deck</div>
       <div class="chanItem" data-view="deliver:code" onclick="switchView('deliver:code')">💻 Code, Pytest &amp; .zip</div>
@@ -282,6 +283,31 @@ async function renderMain() {
 
   if (CURRENT_VIEW.startsWith("deliver:")) {
     const kind = CURRENT_VIEW.split(":")[1];
+    if (kind === "research") {
+      const rr = cur.research_report || {};
+      const ev = cur.evaluation_report || {};
+      const srcs = rr.live_sources || (cur.design_spec && cur.design_spec.live_sources) || [];
+      const bk = ev.breakdown || {};
+      ws.innerHTML = `<div class="grid2">
+        <div class="card">
+          <h2 style="margin-top:0;">🌐 Live Internet Research — ${esc(cur.project_name)}</h2>
+          <p class="sub">${esc(rr.summary || (cur.design_spec && cur.design_spec.research_summary) || "Web benchmarks pulled from Wikipedia, GitHub & HackerNews.")}</p>
+          ${srcs.map(s => `<div class="qCard">
+            <div><span class="badge">${esc(s.source)}</span> <a href="${esc(s.url)}" target="_blank" style="color:var(--cyan);font-weight:700;">${esc(s.title)}</a></div>
+            <div class="sub" style="margin-top:4px;">${esc(s.snippet)}</div>
+          </div>`).join("") || '<div class="sub">No external sources captured for this build.</div>'}
+        </div>
+        <div class="card">
+          <h2 style="margin-top:0;">🧪 QA App Uniqueness &amp; Quality Eval</h2>
+          ${ev.summary ? `
+            <div style="font-size:26px;font-weight:800;color:var(--ok);">${ev.overall_score}/100 (${esc(ev.grade)})</div>
+            <p class="sub">${esc(ev.summary)}</p>
+            ${Object.entries(bk).map(([k, v]) => `<div class="qCard"><b>${esc(k)}</b>: <span class="badge live">${v} pts</span></div>`).join("")}
+          ` : '<div class="sub">Complete build in Kickoff Meeting Room to score app uniqueness &amp; test quality.</div>'}
+        </div>
+      </div>`;
+      return;
+    }
     if (cur.status !== "DONE") {
       ws.innerHTML = `<div class="card"><h3>⏳ Waiting for ${esc(cur.project_name)} to build</h3><p class="sub">Answer the team's questions in <b>🎥 Kickoff Meeting Room</b> first so the Squad knows what architecture & UI to build.</p><button class="btn primary" onclick="switchView('meeting-room')">Go to Kickoff Meeting Room</button></div>`;
       return;

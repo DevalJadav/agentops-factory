@@ -15,9 +15,11 @@ from agentops_factory.archetypes import (
     default_design_spec_for_idea,
     detect_app_archetype,
 )
+from agentops_factory.blueprints import extract_blueprint_from_idea
 from agentops_factory.database import get_db
 from agentops_factory.llm_gateway import generate_with_llm
 from agentops_factory.models import FactoryBuildRequest, LaunchProjectSpec
+from agentops_factory.web_research import evaluate_generated_app, run_internet_research
 
 COMPANY_DIRECTOR: dict[str, str] = {
     "agent_id": "director-1",
@@ -344,13 +346,18 @@ class VirtualSoftwareCompany:
         llm_provider: str = "auto",
         auto_approve_seconds: int = 180,
     ) -> dict[str, Any]:
-        """Director Marcus holds a Teams kickoff meeting and prepares Founder questions with recommendations."""
+        """Director Marcus holds a Teams kickoff meeting, runs internet research, and asks Founder questions."""
         project_id = f"bld_{uuid.uuid4().hex[:8]}"
         squad_name, squad = self._next_squad()
         archetype = detect_app_archetype(spec.idea)
         project = _slug_title(spec.idea, spec.project_name)
+        research = run_internet_research(
+            spec.idea,
+            project_name=project,
+            allow_network=(llm_provider != "local-ast-synthesizer"),
+        )
         questions = self._build_kickoff_questions(project, spec.idea, archetype)
-        design_spec = default_design_spec_for_idea(spec.idea, archetype=archetype)
+        design_spec = default_design_spec_for_idea(spec.idea, archetype=archetype, research=research)
 
         # Hold Director-led Kickoff Meeting in #meeting-room
         self._say(
@@ -360,7 +367,7 @@ class VirtualSoftwareCompany:
             (
                 f"Team, the Founder just handed us a new brief for **{project}**: \"{spec.idea}\". "
                 f"I'm assigning **{squad_name}** ({', '.join(a['name'] for a in squad)}). "
-                "Everyone share your plan from your area of expertise so I can brief the Founder."
+                "Aria & Maya, pull live web benchmarks first and everyone share your plan by expertise."
             ),
             "MEETING_START",
             channel="meeting-room",
@@ -369,16 +376,16 @@ class VirtualSoftwareCompany:
         # Optional neural brainstorm boost (safe/fast failover if no keys)
         llm = generate_with_llm(
             prompt=(
-                f"As Company Director Marcus for project '{project}' ({spec.idea}), summarize in 2 crisp sentences "
-                f"the main technical + UX innovation the team proposes before asking Founder approval."
+                f"As Company Director Marcus for project '{project}' ({spec.idea}), researched concepts: {', '.join(research['domain_keywords'])}. "
+                "Summarize in 2 crisp sentences the main technical + UX innovation the team proposes before asking Founder approval."
             ),
             system_prompt="You are an experienced software company Director leading a sprint kickoff.",
             provider_id=llm_provider,
             timeout_s=5.0,
         )
         director_summary = str(llm.get("text") or "").strip() or (
-            f"For {project}, the team recommends a custom {archetype['app_mode']} interface ({archetype['default_palette']} palette) "
-            f"backed by a clean SQLite 3 WAL schema, automated pytest invariants, and a ready-to-present Business Plan & Pitch Deck."
+            f"For {project}, web research across `{', '.join(research['domain_keywords'][:3])}` recommends a `{research['layout_shell']}` "
+            f"(`{archetype['app_mode']}`) web app with domain KPIs, SQLite 3 WAL storage, and real pytest validation."
         )
 
         pm_agent = squad[0]
@@ -391,8 +398,24 @@ class VirtualSoftwareCompany:
         self._say(
             project_id,
             project,
+            COMPANY_AGENTS[2],  # Aria UX Researcher
+            f"🌐 Live Internet Research complete for **{project}**: {research['summary']}",
+            "WEB_RESEARCH",
+            channel="meeting-room",
+        )
+        self._say(
+            project_id,
+            project,
+            COMPANY_AGENTS[2],
+            f"Research highlights ({research['query']}):\n{research['research_markdown']}",
+            "SOURCES",
+            channel="design",
+        )
+        self._say(
+            project_id,
+            project,
             pm_agent,
-            f"Product & UX check: I propose the **{archetype['title']}** flow (`{archetype['app_mode']}`) with theme `{archetype['default_palette']}` so users immediately see value on load.",
+            f"Product & UX check: I propose structural shell `{research['layout_shell']}` (`{archetype['app_mode']}`) with custom KPIs ({', '.join(k['label'] for k in research['custom_kpis'])}) and theme `{archetype['default_palette']}`.",
             "PRODUCT_UX",
             channel="meeting-room",
         )
@@ -416,7 +439,7 @@ class VirtualSoftwareCompany:
             project_id,
             project,
             qa_agent,
-            "QA & Security gate: Every build runs real `ruff` + `pytest` suites in an isolated sandbox and automatically fixes & re-tests any failures before shipping.",
+            "QA & Security gate: Every build runs real `ruff` + `pytest` plus our 5-criteria App Uniqueness & Quality Evaluator (0-100) before shipping.",
             "QA_PLAN",
             channel="meeting-room",
         )
@@ -424,7 +447,7 @@ class VirtualSoftwareCompany:
             project_id,
             project,
             biz_agent,
-            "Growth plan: I'll author `BUSINESS_PLAN.md` and `PITCH_DECK.md` reflecting the Founder's chosen pricing tier.",
+            "Growth plan: I'll author `BUSINESS_PLAN.md` and `PITCH_DECK.md` reflecting live research and the Founder's chosen pricing tier.",
             "GROWTH_PLAN",
             channel="meeting-room",
         )
@@ -432,7 +455,7 @@ class VirtualSoftwareCompany:
             project_id,
             project,
             COMPANY_DIRECTOR,
-            f"{director_summary} I've sent {len(questions)} clarifying questions with our team recommendations to the Founder — waiting for green light!",
+            f"{director_summary} I've sent {len(questions)} clarifying questions (grounded in `{research['query']}`) with our team recommendations to the Founder — waiting for green light!",
             "AWAITING_FOUNDER",
             channel="meeting-room",
         )
@@ -460,7 +483,7 @@ class VirtualSoftwareCompany:
             project_id,
             project,
             COMPANY_AGENTS[2],  # Aria
-            f"Luna, prepping wireframes for {project} using multi-tab layout ({archetype['default_palette']}). Ready once Founder signs off.",
+            f"Luna, prepping wireframes for {project} using `{research['layout_shell']}` ({archetype['default_palette']}). Ready once Founder signs off.",
             "DM",
             channel="dm:Aria-Luna",
             recipient="Luna",
@@ -469,7 +492,7 @@ class VirtualSoftwareCompany:
             project_id,
             project,
             arch_agent,
-            f"Mia, let's reserve WAL pragmas and indexed primary metrics for {project}'s `domain_records` table.",
+            f"Mia, let's reserve WAL pragmas and indexed primary metrics for {project}'s domain table.",
             "DM",
             channel="dm:Ethan-Mia",
             recipient="Mia",
@@ -489,6 +512,8 @@ class VirtualSoftwareCompany:
             "director_brief": director_summary,
             "pending_questions": questions,
             "design_spec": design_spec,
+            "research_report": research,
+            "evaluation_report": {},
             "founder_decisions": {},
             "auto_approve_seconds": auto_approve_seconds,
             "auto_approve_deadline_ts": deadline,
@@ -505,7 +530,6 @@ class VirtualSoftwareCompany:
                 "status": "AWAITING_FOUNDER",
                 "archetype": archetype["id"],
             }
-        # Silence unused local warning cleanly if sec_agent referenced
         _ = sec_agent
         return proj_state
 
@@ -589,6 +613,18 @@ class VirtualSoftwareCompany:
 
         name = result.prd.project_name
         tests = f"{result.test_report.passed_tests}/{result.test_report.total_tests} passed"
+        api_file_content = next((f.content for f in result.files if f.path.endswith("/api.py")), "")
+        blueprint_used = extract_blueprint_from_idea(idea, project_name=project)
+        eval_report = evaluate_generated_app(
+            idea=idea,
+            html_content=api_file_content,
+            blueprint=blueprint_used,
+            design_spec=result.design_spec or design_spec,
+            research=proj.get("research_report") or {},
+            test_passed=result.test_report.passed,
+        )
+        result.design_spec["evaluation_report"] = eval_report
+
         self._say(
             project_id,
             name,
@@ -608,8 +644,16 @@ class VirtualSoftwareCompany:
         self._say(
             project_id,
             name,
+            COMPANY_AGENTS[15],  # Ava Code Reviewer
+            f"📊 App Uniqueness & Quality Evaluation: **{eval_report['overall_score']}/100 ({eval_report['grade']})** — {eval_report['summary']}",
+            "QUALITY_EVAL",
+            channel="qa-security",
+        )
+        self._say(
+            project_id,
+            name,
             qa_agent,
-            f"Hey Kai, sandbox run on `{name}` came back {tests} with 0 warnings. Nice work!",
+            f"Hey Kai, sandbox run on `{name}` came back {tests} and Quality Eval scored **{eval_report['overall_score']}/100 ({eval_report['grade']})**!",
             "DM",
             channel="dm:Sam-Kai",
             recipient="Kai",
@@ -634,7 +678,7 @@ class VirtualSoftwareCompany:
             project_id,
             name,
             COMPANY_DIRECTOR,
-            f"🚀 **{name}** is LIVE! ({len(result.files)} files, {tests}, Grade {result.scorecard.grade}). Open it in **Live Web App** or download the `.zip`.",
+            f"🚀 **{name}** is LIVE! ({len(result.files)} files, {tests}, Eval {eval_report['overall_score']}/100). Open it in **Live Web App** or download the `.zip`.",
             "SHIPPED",
             channel="general",
         )
@@ -647,6 +691,7 @@ class VirtualSoftwareCompany:
                     "pending_questions": [],
                     "midproject_pending": False,
                     "design_spec": result.design_spec,
+                    "evaluation_report": eval_report,
                 }
             )
             self._active[project_id].update({"status": "DONE", "project_name": name, "build_id": result.build_id})
@@ -663,6 +708,7 @@ class VirtualSoftwareCompany:
             "grade": result.scorecard.grade,
             "squad": [a["name"] for a in squad],
             "design_spec": result.design_spec,
+            "evaluation_report": eval_report,
         }
 
     def submit_founder_answers(
@@ -896,6 +942,8 @@ class VirtualSoftwareCompany:
                     "midproject_pending": bool(pdata.get("midproject_pending", False)),
                     "auto_approve_deadline_ts": pdata.get("auto_approve_deadline_ts", 0.0),
                     "design_spec": b.design_spec if b else pdata.get("design_spec", {}),
+                    "research_report": pdata.get("research_report", {}),
+                    "evaluation_report": pdata.get("evaluation_report", {}),
                     "files": len(b.files) if b else 0,
                     "tests_passed": b.test_report.passed_tests if b else 0,
                     "tests_total": b.test_report.total_tests if b else 0,
@@ -925,6 +973,8 @@ class VirtualSoftwareCompany:
                             "midproject_pending": False,
                             "auto_approve_deadline_ts": 0.0,
                             "design_spec": b.design_spec,
+                            "research_report": {"live_sources": (b.design_spec or {}).get("live_sources", []), "summary": (b.design_spec or {}).get("research_summary", "")},
+                            "evaluation_report": (b.design_spec or {}).get("evaluation_report", {}),
                             "files": len(b.files),
                             "tests_passed": b.test_report.passed_tests,
                             "tests_total": b.test_report.total_tests,

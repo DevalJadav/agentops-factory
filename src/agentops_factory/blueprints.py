@@ -558,7 +558,7 @@ def list_blueprints() -> list[BlueprintSpec]:
 
 
 def _derive_custom_project_name(idea: str) -> tuple[str, str]:
-    # Try to pick a clean CamelCase or hyphenated product title from user idea
+    # Try explicit "Build ProjectName..." first
     quoted = re.search(
         r"(?i:build|create|make|design)\s+(?:(?:a|an|the)\s+)?([A-Z][a-zA-Z0-9]+)\b",
         idea,
@@ -566,13 +566,25 @@ def _derive_custom_project_name(idea: str) -> tuple[str, str]:
     if quoted:
         name = quoted.group(1)
         return name, _slugify(name)
+    if ":" in idea:
+        prefix = re.sub(r"[^A-Za-z0-9 ]", "", idea.split(":", 1)[0]).strip()
+        if 3 <= len(prefix) <= 28:
+            clean = "".join(w.capitalize() for w in prefix.split())
+            if clean:
+                return clean[:24], _slugify(clean)
     words = [w for w in re.findall(r"[a-zA-Z]+", idea) if len(w) > 3 and w.lower() not in {
         "build", "create", "make", "software", "platform", "application", "system", "with",
         "that", "using", "real", "time", "engine", "service", "this", "need", "want",
     }]
     top = words[:2] if words else ["Nova", "Core"]
-    title = "".join(w.capitalize() for w in top) + "AI"
+    title = "".join(w.capitalize() for w in top) + "App"
     return title[:24], _slugify(title)
+
+
+def _idea_terms(idea: str) -> list[str]:
+    stop = {"build", "create", "make", "with", "that", "from", "using", "users", "their", "your", "this"}
+    out = [w.capitalize() for w in re.findall(r"[A-Za-z]{4,}", idea) if w.lower() not in stop]
+    return out[:4] or ["Core", "Workflow", "Studio", "Live"]
 
 
 def extract_blueprint_from_idea(
@@ -589,9 +601,237 @@ def extract_blueprint_from_idea(
         return bp
 
     lower = idea.lower()
+    auto_name, _ = _derive_custom_project_name(idea)
+    pname = project_name.strip() if project_name and project_name.strip() else auto_name
+    terms = _idea_terms(idea)
+    clean_tagline = idea.strip().split("\n")[0][:110]
 
-    # Keyword routing to curated domain templates when user writes domain-matching prompt
-    if any(k in lower for k in ["fraud", "ledger", "payment", "double-entry", "chargeback"]):
+    # Route bespoke app categories first unless prompt specifically asks for legacy technical risk templates
+    is_legacy_clinical = any(k in lower for k in ["fhir", "sepsis", "spo2", "vitals", "triage"])
+    is_legacy_waf = any(k in lower for k in ["firewall", "jailbreak", "prompt injection", "token quota"])
+
+    if any(k in lower for k in ["ecommerce", "e-commerce", "marketplace", "swap", "skillswap", "shop", "store", "cart", "checkout", "teach", "learn", "plant", "bookshop", "rental"]):
+        t0, t1 = terms[0], terms[1] if len(terms) > 1 else "Credit"
+        base = BlueprintSpec(
+            blueprint_id="custom-marketplace-exchange",
+            name="Custom Marketplace & Exchange Platform",
+            project_name=pname,
+            package_slug=_slugify(pname),
+            tagline=f"{pname} — Peer Exchange, Live Cart/Credits & Matchmaking Hub",
+            domain_category="Digital Marketplace & Exchange",
+            default_idea=idea,
+            target_users=["Verified Sellers & Mentors", "Buyers & Learners", "Marketplace Operators"],
+            user_stories=[
+                f"As a member of {pname}, I want to browse verified listings, compare demand, and swap/checkout with 1 click.",
+                "As a creator, I want trending offerings highlighted automatically when request demand spikes.",
+                "As an operator, I want flash-traffic simulations before adjusting listing quotas.",
+            ],
+            entity=DomainEntity(
+                name="MarketplaceListing",
+                slug="marketplace_listing",
+                description="Live catalog offering or swap listing scored for community demand and fulfillment priority.",
+                primary_metric="demand_score",
+                metric_label="Listing Demand & Match Score (0-100)",
+                high_threshold=68.0,
+                fields=[
+                    EntityField(name="listing_code", field_type="str", description="Catalog or skill offer slug", example=f"{t0[:4].upper()}-101"),
+                    EntityField(name="credit_volume", field_type="float", description="Total value or credit volume traded", example=12800.0, unit="pts/USD", min_value=0.0, max_value=1000000.0),
+                    EntityField(name="active_requests", field_type="int", description="Pending swap/order requests", example=16, unit="reqs", min_value=0.0, max_value=500.0),
+                    EntityField(name="match_velocity", field_type="float", description="Weekly matching & browse velocity", example=780.0, unit="views", min_value=0.0, max_value=50000.0),
+                    EntityField(name="slot_availability_pct", field_type="float", description="Remaining fulfillment capacity", example=34.0, unit="%", min_value=0.0, max_value=100.0),
+                ],
+            ),
+            business_rules=[
+                f"{pname} prioritizes listings when active_requests and {t1.lower()} volume surge while slot capacity narrows.",
+                "Listings reaching demand_score >= 68.0 surface on the Featured Matchmaker carousel.",
+            ],
+            seed_records=[
+                {"listing_code": f"{t0[:4].upper()}-201", "credit_volume": 13500.0, "active_requests": 17, "match_velocity": 820.0, "slot_availability_pct": 28.0, "label": f"Featured {t0} Pro Session (High Swap Demand)"},
+                {"listing_code": f"{t0[:4].upper()}-104", "credit_volume": 950.0, "active_requests": 2, "match_velocity": 75.0, "slot_availability_pct": 94.0, "label": f"Starter {t1} Exchange Listing (Instant Available)"},
+                {"listing_code": f"{t0[:4].upper()}-158", "credit_volume": 6400.0, "active_requests": 9, "match_velocity": 420.0, "slot_availability_pct": 66.0, "label": f"Community {t0} Bundle (Steady Requests)"},
+            ],
+            scoring_mode="weighted_risk",
+            simulation_presets=[
+                {"name": "Weekend Traffic Spike", "intensity_multiplier": 1.45, "threshold": 68.0},
+            ],
+            accent_color="#10b981",
+        )
+    elif any(k in lower for k in ["game", "quiz", "trivia", "arena", "leaderboard", "arcade", "puzzle", "tournament"]):
+        t0 = terms[0]
+        base = BlueprintSpec(
+            blueprint_id="custom-game-arena",
+            name="Interactive Challenge Arena & Leaderboard",
+            project_name=pname,
+            package_slug=_slugify(pname),
+            tagline=f"{pname} — Multi-Round Challenge Studio & SQLite Global Podium",
+            domain_category="Interactive Gaming & Gamification",
+            default_idea=idea,
+            target_users=["Competitive Players", "Clan Captains", "Tournament Admins"],
+            user_stories=[
+                f"As a player in {pname}, I want instant round combos and ranked leaderboard placement.",
+                "As a tournament host, I want champion-tier scores separated cleanly from warmup runs.",
+            ],
+            entity=DomainEntity(
+                name="ArenaMatch",
+                slug="arena_match",
+                description="Completed interactive match run scored for mastery rank and podium qualification.",
+                primary_metric="mastery_score",
+                metric_label="Arena Mastery Rating (0-100)",
+                high_threshold=68.0,
+                fields=[
+                    EntityField(name="player_handle", field_type="str", description="Competitor handle", example=f"ACE-{t0[:3].upper()}"),
+                    EntityField(name="match_points", field_type="int", description="Raw match score achieved", example=14200, unit="pts", min_value=0.0, max_value=500000.0),
+                    EntityField(name="combo_streak", field_type="int", description="Longest consecutive round streak", example=16, unit="x", min_value=0.0, max_value=100.0),
+                    EntityField(name="xp_gained", field_type="float", description="Experience earned in tournament round", example=810.0, unit="XP", min_value=0.0, max_value=20000.0),
+                    EntityField(name="shield_remaining_pct", field_type="float", description="Remaining defense gauge at end of round", example=31.0, unit="%", min_value=0.0, max_value=100.0),
+                ],
+            ),
+            business_rules=[
+                f"Mastery combines raw {t0.lower()} match points, combo streaks, and tournament difficulty bonuses.",
+                "Matches >= 68.0 qualify for the Champion Leaderboard Podium.",
+            ],
+            seed_records=[
+                {"player_handle": f"{t0[:4].upper()}-CHAMP", "match_points": 14800, "combo_streak": 16, "xp_gained": 840.0, "shield_remaining_pct": 25.0, "label": f"Grandmaster {t0} Tournament Streak"},
+                {"player_handle": f"{t0[:4].upper()}-ROOKIE", "match_points": 880, "combo_streak": 2, "xp_gained": 90.0, "shield_remaining_pct": 95.0, "label": "Casual Practice Round Clear"},
+            ],
+            scoring_mode="weighted_risk",
+            simulation_presets=[
+                {"name": "Hardcore Tournament Mode", "intensity_multiplier": 1.5, "threshold": 68.0},
+            ],
+            accent_color="#ec4899",
+        )
+    elif any(k in lower for k in ["kanban", "crm", "pipeline", "deal", "leadnest", "agency", "freelance", "recruit"]):
+        t0 = terms[0]
+        base = BlueprintSpec(
+            blueprint_id="custom-kanban-crm",
+            name="Interactive Kanban CRM & Deal Workspace",
+            project_name=pname,
+            package_slug=_slugify(pname),
+            tagline=f"{pname} — 4-Stage Visual Kanban Pipeline & Deal Velocity Engine",
+            domain_category="CRM & Agency Pipeline Operations",
+            default_idea=idea,
+            target_users=["Account Executives", "Agency Founders", "RevOps Managers"],
+            user_stories=[
+                f"As a founder using {pname}, I want deals organized visually across Kanban columns with 1-click promotion.",
+                "As a sales lead, I want hot deals scored by revenue size and client engagement velocity.",
+            ],
+            entity=DomainEntity(
+                name="PipelineDeal",
+                slug="pipeline_deal",
+                description="Active sales or agency client deal moving through Kanban stages.",
+                primary_metric="momentum_score",
+                metric_label="Deal Momentum & Close Priority (0-100)",
+                high_threshold=68.0,
+                fields=[
+                    EntityField(name="deal_code", field_type="str", description="Client account / deal code", example=f"DEAL-{t0[:3].upper()}"),
+                    EntityField(name="deal_value_usd", field_type="float", description="Projected contract value in USD", example=14500.0, unit="USD", min_value=0.0, max_value=2000000.0),
+                    EntityField(name="touchpoints_7d", field_type="int", description="Client meetings & replies last 7 days", example=16, unit="touches", min_value=0.0, max_value=200.0),
+                    EntityField(name="proposal_opens", field_type="float", description="Proposal & pricing view engagements", example=790.0, unit="views", min_value=0.0, max_value=10000.0),
+                    EntityField(name="idle_slack_pct", field_type="float", description="Days since contract redline cooldown", example=29.0, unit="%", min_value=0.0, max_value=100.0),
+                ],
+            ),
+            business_rules=[
+                "Hot deals combine high USD contract value with rapid proposal opens and 7-day engagement touches.",
+                "Deals >= 68.0 are prioritized for immediate closing follow-up in Kanban Stage 3.",
+            ],
+            seed_records=[
+                {"deal_code": "ACME-RET-09", "deal_value_usd": 15200.0, "touchpoints_7d": 16, "proposal_opens": 820.0, "idle_slack_pct": 24.0, "label": f"Enterprise {t0} Retainer — Proposal Reviewed"},
+                {"deal_code": "SEED-INB-02", "deal_value_usd": 1100.0, "touchpoints_7d": 2, "proposal_opens": 65.0, "idle_slack_pct": 92.0, "label": "Early Discovery Intro Call"},
+            ],
+            scoring_mode="weighted_risk",
+            simulation_presets=[
+                {"name": "End-of-Quarter Close Rush", "intensity_multiplier": 1.45, "threshold": 68.0},
+            ],
+            accent_color="#6366f1",
+        )
+    elif not is_legacy_clinical and any(k in lower for k in ["booking", "calendar", "appointment", "schedule", "clinic", "mediqueue", "queue", "planner", "habit", "fitness", "hotel"]):
+        t0 = terms[0]
+        base = BlueprintSpec(
+            blueprint_id="custom-slot-scheduler",
+            name="Interactive Time-Slot Booking & Queue Planner",
+            project_name=pname,
+            package_slug=_slugify(pname),
+            tagline=f"{pname} — Daily Slot Calendar, Queue Tracker & Capacity Planner",
+            domain_category="Scheduling, Queue & Operations Planning",
+            default_idea=idea,
+            target_users=["Front-Desk Coordinators", "Operators & Staff", "Booked Guests / Patients"],
+            user_stories=[
+                f"As a coordinator on {pname}, I want open time slots reserved in 1 click and queued transparently.",
+                "As an operations lead, I want wait-time spikes flagged before daily capacity saturates.",
+            ],
+            entity=DomainEntity(
+                name="ScheduleBooking",
+                slug="schedule_booking",
+                description="Scheduled appointment, calendar booking, or tracked queue check-in.",
+                primary_metric="utilization_score",
+                metric_label="Slot Demand & Queue Load (0-100)",
+                high_threshold=68.0,
+                fields=[
+                    EntityField(name="booking_code", field_type="str", description="Reservation or slot ticket ID", example=f"SLOT-{t0[:3].upper()}"),
+                    EntityField(name="queue_backlog_sec", field_type="float", description="Cumulative queue window in seconds", example=12400.0, unit="sec", min_value=0.0, max_value=100000.0),
+                    EntityField(name="concurrent_slots", field_type="int", description="Simultaneous active bookings in hour", example=15, unit="slots", min_value=0.0, max_value=200.0),
+                    EntityField(name="wait_time_sec", field_type="float", description="Expected wait time before check-in", example=760.0, unit="sec", min_value=0.0, max_value=10000.0),
+                    EntityField(name="buffer_remaining_pct", field_type="float", description="Spare daily schedule capacity", example=30.0, unit="%", min_value=0.0, max_value=100.0),
+                ],
+            ),
+            business_rules=[
+                "Peak utilization triggers when concurrent slot demand climbs while schedule buffer drops.",
+                "Bookings >= 68.0 trigger priority queue routing in the daily schedule console.",
+            ],
+            seed_records=[
+                {"booking_code": "SLOT-0930A", "queue_backlog_sec": 13100.0, "concurrent_slots": 16, "wait_time_sec": 810.0, "buffer_remaining_pct": 28.0, "label": f"Morning Rush {t0} Check-In Slot"},
+                {"booking_code": "SLOT-1430P", "queue_backlog_sec": 750.0, "concurrent_slots": 2, "wait_time_sec": 60.0, "buffer_remaining_pct": 93.0, "label": f"Afternoon Open {t0} Appointment"},
+            ],
+            scoring_mode="weighted_risk",
+            simulation_presets=[
+                {"name": "Peak Monday Morning Rush", "intensity_multiplier": 1.45, "threshold": 68.0},
+            ],
+            accent_color="#10b981",
+        )
+    elif not is_legacy_waf and any(k in lower for k in ["chatbot", "assistant", "tutor", "copilot", "rag", "knowledge", "study", "mentor", "coach", "advisor"]):
+        t0 = terms[0]
+        base = BlueprintSpec(
+            blueprint_id="custom-ai-assistant",
+            name="Interactive AI Copilot & Playbook Studio",
+            project_name=pname,
+            package_slug=_slugify(pname),
+            tagline=f"{pname} — Domain Assistant Thread, Guardrail Monitor & Knowledge Log",
+            domain_category="Applied AI Copilot & Productivity",
+            default_idea=idea,
+            target_users=["End Users", "Domain Specialists", "AI Quality Reviewers"],
+            user_stories=[
+                f"As a user of {pname}, I want guided prompt playbooks saved automatically with confidence scores.",
+            ],
+            entity=DomainEntity(
+                name="CopilotTurn",
+                slug="copilot_turn",
+                description="Interactive assistant conversation turn logged with grounding confidence.",
+                primary_metric="quality_score",
+                metric_label="Session Complexity & Guardrail Index (0-100)",
+                high_threshold=68.0,
+                fields=[
+                    EntityField(name="session_key", field_type="str", description="Conversation thread ID", example=f"SES-{t0[:3].upper()}"),
+                    EntityField(name="context_tokens", field_type="int", description="Retrieved knowledge tokens", example=13200, unit="tokens", min_value=0.0, max_value=200000.0),
+                    EntityField(name="playbook_steps", field_type="int", description="Reasoning & tool steps invoked", example=15, unit="steps", min_value=0.0, max_value=100.0),
+                    EntityField(name="response_ms", field_type="float", description="End-to-end synthesis latency", example=780.0, unit="ms", min_value=0.0, max_value=30000.0),
+                    EntityField(name="grounding_pct", field_type="float", description="Citation & factual grounding confidence", example=34.0, unit="%", min_value=0.0, max_value=100.0),
+                ],
+            ),
+            business_rules=[
+                "Sessions with high token complexity and low grounding trigger policy review badges.",
+            ],
+            seed_records=[
+                {"session_key": "CHAT-801", "context_tokens": 13800, "playbook_steps": 16, "response_ms": 810.0, "grounding_pct": 29.0, "label": f"Deep {t0} Synthesis Request (Review Needed)"},
+                {"session_key": "CHAT-204", "context_tokens": 820, "playbook_steps": 2, "response_ms": 95.0, "grounding_pct": 96.0, "label": f"Standard Verified {t0} Walkthrough"},
+            ],
+            scoring_mode="weighted_risk",
+            simulation_presets=[
+                {"name": "10x Prompt Burst", "intensity_multiplier": 1.45, "threshold": 68.0},
+            ],
+            accent_color="#06b6d4",
+        )
+    # Curated technical / enterprise domains
+    elif any(k in lower for k in ["fraud", "ledger", "payment", "double-entry", "chargeback"]):
         base = BLUEPRINTS["fintech-fraud-ledger"].model_copy(deep=True)
     elif any(k in lower for k in ["fhir", "triage", "patient", "clinical", "vitals", "sepsis", "hospital"]):
         base = BLUEPRINTS["healthcare-fhir-triage"].model_copy(deep=True)
@@ -602,8 +842,6 @@ def extract_blueprint_from_idea(
     elif any(k in lower for k in ["drone", "fleet", "vehicle", "battery", "telemetry", "dispatch"]):
         base = BLUEPRINTS["fleet-telemetry-dispatch"].model_copy(deep=True)
     elif any(k in lower for k in ["crypto", "arbitrage", "trading", "defi", "portfolio", "exchange"]):
-        auto_name, auto_slug = _derive_custom_project_name(idea)
-        pname = project_name.strip() if project_name and project_name.strip() else auto_name
         base = BlueprintSpec(
             blueprint_id="custom-crypto-quant",
             name="Custom Quant & Crypto Arbitrage",
@@ -616,7 +854,6 @@ def extract_blueprint_from_idea(
             user_stories=[
                 f"As a quant trader, I want real-time spread & slippage efficiency scored for {pname}.",
                 "As a risk officer, I want thin-orderbook trades automatically throttled above risk limits.",
-                "As a strategist, I want volatility shock simulations across active pairs.",
             ],
             entity=DomainEntity(
                 name="MarketSignal",
@@ -648,9 +885,7 @@ def extract_blueprint_from_idea(
             ],
             accent_color="#8b5cf6",
         )
-    elif any(k in lower for k in ["churn", "crm", "customer", "saas", "subscription", "retention", "billing"]):
-        auto_name, auto_slug = _derive_custom_project_name(idea)
-        pname = project_name.strip() if project_name and project_name.strip() else auto_name
+    elif any(k in lower for k in ["churn", "customer", "saas", "subscription", "retention", "billing"]):
         base = BlueprintSpec(
             blueprint_id="custom-saas-retention",
             name="Custom SaaS Revenue & Churn Ops",
@@ -694,50 +929,45 @@ def extract_blueprint_from_idea(
             accent_color="#14b8a6",
         )
     else:
-        auto_name, auto_slug = _derive_custom_project_name(idea)
-        pname = project_name.strip() if project_name and project_name.strip() else auto_name
-        clean_tagline = idea.strip().split("\n")[0][:110]
+        t0, t1 = terms[0], terms[1] if len(terms) > 1 else "Stream"
         base = BlueprintSpec(
             blueprint_id="custom-synthesizer",
             name="Custom Natural-Language Architecture",
             project_name=pname,
             package_slug=_slugify(pname),
             tagline=f"{pname} — {clean_tagline}",
-            domain_category="Custom AI Microservice",
+            domain_category="Custom Operations Platform",
             default_idea=idea,
             target_users=["Product Owners", "Platform Engineers", "Operations Analysts"],
             user_stories=[
-                f"As an operator, I want {pname} to ingest domain records and compute deterministic risk/priority scores.",
+                f"As an operator, I want {pname} to ingest {t0.lower()} records and score priorities automatically.",
                 "As an engineer, I want clean OpenAPI endpoints, strict Pydantic validation, and automated pytest verification.",
-                "As a decision maker, I want what-if scenario simulation before deploying threshold changes.",
             ],
             entity=DomainEntity(
-                name="WorkflowItem",
-                slug="workflow_item",
-                description="Primary operational entity synthesized from the user's software specification.",
+                name="OperationStream",
+                slug="operation_stream",
+                description=f"Primary {t0.lower()} operational record synthesized from the Founder brief.",
                 primary_metric="priority_score",
-                metric_label="Operational Risk / Priority (0-100)",
+                metric_label="Operational Priority Index (0-100)",
                 high_threshold=68.0,
                 fields=[
-                    EntityField(name="item_code", field_type="str", description="Unique operational item reference", example="OPS-1042"),
-                    EntityField(name="magnitude_value", field_type="float", description="Primary quantitative impact or transaction value", example=8400.0, unit="units", min_value=0.0, max_value=1000000.0),
-                    EntityField(name="event_rate", field_type="int", description="Activity frequency per hour", example=12, unit="/hr", min_value=0.0, max_value=500.0),
-                    EntityField(name="latency_ms", field_type="float", description="Measured processing or SLA delta", example=340.0, unit="ms", min_value=0.0, max_value=60000.0),
-                    EntityField(name="reliability_pct", field_type="float", description="Confidence or health reliability rating", example=44.0, unit="%", min_value=0.0, max_value=100.0),
+                    EntityField(name="stream_code", field_type="str", description="Unique operational item reference", example=f"{t0[:4].upper()}-101"),
+                    EntityField(name="magnitude_value", field_type="float", description=f"Primary {t0.lower()} impact magnitude", example=12400.0, unit="units", min_value=0.0, max_value=1000000.0),
+                    EntityField(name="event_rate", field_type="int", description="Activity frequency per hour", example=15, unit="/hr", min_value=0.0, max_value=500.0),
+                    EntityField(name="latency_ms", field_type="float", description="Measured processing delta", example=760.0, unit="ms", min_value=0.0, max_value=60000.0),
+                    EntityField(name="reliability_pct", field_type="float", description="Confidence rating", example=31.0, unit="%", min_value=0.0, max_value=100.0),
                 ],
             ),
             business_rules=[
-                f"{pname} evaluates every record deterministically from magnitude, event_rate, SLA latency, and inverse reliability.",
-                "Items with priority_score >= 68.0 are flagged for automated escalation.",
+                f"{pname} scores each {t0.lower()} entry deterministically and isolates priority items >= 68.0.",
             ],
             seed_records=[
-                {"item_code": "OPS-9001", "magnitude_value": 12400.0, "event_rate": 14, "latency_ms": 820.0, "reliability_pct": 31.0, "label": "High-impact anomaly requiring intervention"},
-                {"item_code": "OPS-9002", "magnitude_value": 950.0, "event_rate": 2, "latency_ms": 45.0, "reliability_pct": 96.0, "label": "Nominal steady-state operation"},
+                {"stream_code": f"{t0[:4].upper()}-901", "magnitude_value": 12400.0, "event_rate": 15, "latency_ms": 820.0, "reliability_pct": 31.0, "label": f"Peak {t0} {t1} surge event"},
+                {"stream_code": f"{t0[:4].upper()}-102", "magnitude_value": 950.0, "event_rate": 2, "latency_ms": 45.0, "reliability_pct": 96.0, "label": f"Nominal steady-state {t0} baseline"},
             ],
             scoring_mode="weighted_risk",
             simulation_presets=[
                 {"name": "Peak Load +50%", "intensity_multiplier": 1.5, "threshold": 65.0},
-                {"name": "Strict SLA Policy", "intensity_multiplier": 1.2, "threshold": 55.0},
             ],
             accent_color="#3b82f6",
         )
@@ -745,12 +975,10 @@ def extract_blueprint_from_idea(
     if project_name and project_name.strip():
         base.project_name = project_name.strip()
         base.package_slug = _slugify(project_name)
-    elif base.blueprint_id not in BLUEPRINTS:
-        pass
-    elif blueprint_id is None and project_name is None and idea.strip() != base.default_idea.strip():
-        # Keep curated domain engine & entity, but personalize tagline if prompt differs substantially
+    elif blueprint_id is None and project_name is None and idea.strip() != base.default_idea.strip() and base.blueprint_id in BLUEPRINTS:
         custom_title, _ = _derive_custom_project_name(idea)
-        if len(custom_title) >= 5 and custom_title.lower() not in {"novacoreai"}:
+        if len(custom_title) >= 5 and custom_title.lower() not in {"novacoreai", "novacoreapp"}:
             base.tagline = f"{base.project_name} — Tailored for: {idea.strip()[:90]}"
 
     return base
+
