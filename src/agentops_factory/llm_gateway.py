@@ -1,10 +1,11 @@
-"""Multi-provider Neural LLM Gateway supporting Gemini, Groq, OpenAI, Anthropic, Local Ollama, and zero-key AST fallback."""
+"""Multi-provider Zero-Card LLM Gateway (Pollinations Keyless Cloud, Local Qwen2.5-Coder, Groq, Gemini, OpenAI, Claude)."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -14,67 +15,78 @@ from agentops_factory.blueprints import extract_blueprint_from_idea
 from agentops_factory.database import get_db
 from agentops_factory.models import BlueprintSpec, DomainEntity, EntityField
 
+_POLLINATIONS_LOCK = threading.Lock()
+_LAST_POLLINATIONS_TS: float = 0.0
+
 PROVIDER_CATALOG: list[dict[str, Any]] = [
     {
-        "provider_id": "local-ast-synthesizer",
-        "name": "Local Deterministic AST Synthesizer",
-        "default_model": "deterministic-clean-arch-v2",
+        "provider_id": "pollinations-free",
+        "name": "Pollinations.ai Zero-Key Cloud AI",
+        "default_model": "openai",
         "env_var": "",
         "requires_key": False,
-        "cost_tier": "$0.00 / Always Offline-Ready",
-        "description": "Zero-COGS deterministic Python AST + Clean Architecture compiler with 100% pytest pass guarantee.",
-    },
-    {
-        "provider_id": "google-gemini",
-        "name": "Google Gemini (AI Studio)",
-        "default_model": "gemini-2.5-flash",
-        "env_var": "GEMINI_API_KEY",
-        "requires_key": True,
-        "cost_tier": "Free Tier Available / BYOK",
-        "description": "Real neural JSON schema & domain synthesis via generativelanguage.googleapis.com.",
-    },
-    {
-        "provider_id": "groq-cloud",
-        "name": "Groq LPU Inference",
-        "default_model": "llama-3.3-70b-versatile",
-        "env_var": "GROQ_API_KEY",
-        "requires_key": True,
-        "cost_tier": "Free Tier Available / BYOK",
-        "description": "Ultra-low latency Llama-3.3-70B inference via api.groq.com.",
+        "cost_tier": "$0.00 / No Signup / No Card / Instant",
+        "description": "Free public OpenAI-compatible cloud inference endpoint (`text.pollinations.ai`) requiring zero keys or debit cards.",
     },
     {
         "provider_id": "ollama-local",
-        "name": "Ollama Local GPU/CPU Daemon",
-        "default_model": "qwen2.5-coder:7b",
+        "name": "Local Coding AI (Ollama CPU/GPU)",
+        "default_model": "qwen2.5-coder:1.5b",
         "env_var": "OLLAMA_HOST",
         "requires_key": False,
         "default_base_url": "http://host.docker.internal:11434",
-        "cost_tier": "$0.00 / Local Neural Weights",
-        "description": "Runs open-weights coding models (qwen2.5-coder, llama3.2) locally on your laptop via Ollama.",
+        "cost_tier": "$0.00 / Offline 986MB Weights / No Card",
+        "description": "Runs `qwen2.5-coder:1.5b` (986MB) locally on laptop CPU/GPU via Ollama (`ollama pull qwen2.5-coder:1.5b`).",
+    },
+    {
+        "provider_id": "groq-cloud",
+        "name": "Groq LPU Free Tier (Email Only)",
+        "default_model": "llama-3.3-70b-versatile",
+        "env_var": "GROQ_API_KEY",
+        "requires_key": True,
+        "cost_tier": "Free Email Signup / No Credit Card",
+        "description": "Fast Llama-3.3-70B inference on Groq (console.groq.com — no debit/credit card asked).",
+    },
+    {
+        "provider_id": "google-gemini",
+        "name": "Google Gemini AI Studio (Email Only)",
+        "default_model": "gemini-2.5-flash",
+        "env_var": "GEMINI_API_KEY",
+        "requires_key": True,
+        "cost_tier": "Free Google Account / No Credit Card",
+        "description": "Google Gemini 2.5 Flash free tier via aistudio.google.com (no card required for free quota).",
+    },
+    {
+        "provider_id": "local-ast-synthesizer",
+        "name": "Local Multi-Archetype Engine",
+        "default_model": "multi-archetype-ast-v3",
+        "env_var": "",
+        "requires_key": False,
+        "cost_tier": "$0.00 / Always Offline-Ready",
+        "description": "Zero-latency offline fallback generating 6 distinct full-stack app archetypes with 100% pytest pass guarantee.",
     },
     {
         "provider_id": "openai",
-        "name": "OpenAI Frontier Models",
+        "name": "OpenAI (Optional BYOK)",
         "default_model": "gpt-4o-mini",
         "env_var": "OPENAI_API_KEY",
         "requires_key": True,
         "cost_tier": "Paid BYOK",
-        "description": "Real GPT-4o / GPT-4o-mini reasoning via api.openai.com.",
+        "description": "Optional OpenAI GPT-4o / GPT-4o-mini API key.",
     },
     {
         "provider_id": "anthropic",
-        "name": "Anthropic Claude",
+        "name": "Anthropic Claude (Optional BYOK)",
         "default_model": "claude-3-5-sonnet-latest",
         "env_var": "ANTHROPIC_API_KEY",
         "requires_key": True,
         "cost_tier": "Paid BYOK",
-        "description": "Real Claude 3.5 Sonnet software architecture synthesis via api.anthropic.com.",
+        "description": "Optional Anthropic Claude 3.5 Sonnet API key.",
     },
 ]
 
 
 def _resolve_provider_credentials(provider_id: str, inline_key: str | None = None) -> tuple[str, str, str]:
-    """Return (api_key, model_name, base_url) checking inline arg, DB config, then env vars."""
     db_cfgs = get_db().get_llm_configs(include_raw_secrets=True)
     cfg = db_cfgs.get(provider_id, {})
     spec = next((p for p in PROVIDER_CATALOG if p["provider_id"] == provider_id), {})
@@ -83,7 +95,7 @@ def _resolve_provider_credentials(provider_id: str, inline_key: str | None = Non
     if not key:
         if provider_id == "google-gemini":
             key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")
-        elif spec.get("env_var") and provider_id != "ollama-local":
+        elif spec.get("env_var") and provider_id not in {"ollama-local", "pollinations-free"}:
             key = os.environ.get(str(spec["env_var"]), "")
 
     model = cfg.get("model_name") or str(spec.get("default_model", ""))
@@ -92,7 +104,7 @@ def _resolve_provider_credentials(provider_id: str, inline_key: str | None = Non
 
 
 def list_llm_providers() -> list[dict[str, Any]]:
-    """List supported LLM providers and whether credentials/endpoints are configured."""
+    """List zero-card, local Ollama, and optional BYOK providers."""
     out: list[dict[str, Any]] = []
     for p in PROVIDER_CATALOG:
         pid = str(p["provider_id"])
@@ -113,8 +125,7 @@ def _choose_auto_provider(requested_provider: str, inline_key: str | None) -> st
         return requested_provider
     if requested_provider == "local-ast-synthesizer":
         return "local-ast-synthesizer"
-    # In auto mode, use any user-configured API provider first (fast deterministic fallback if none)
-    for pid in ("google-gemini", "groq-cloud", "openai", "anthropic"):
+    for pid in ("groq-cloud", "google-gemini", "openai", "anthropic"):
         key, _, _ = _resolve_provider_credentials(pid, inline_key=inline_key if pid == requested_provider else None)
         if key:
             return pid
@@ -127,9 +138,10 @@ def generate_with_llm(
     provider_id: str = "auto",
     model_name: str | None = None,
     api_key: str | None = None,
-    timeout_s: float = 18.0,
+    timeout_s: float = 8.0,
 ) -> dict[str, Any]:
-    """Invoke a configured neural LLM over HTTP, with graceful fallback to deterministic local AST."""
+    """Invoke Pollinations keyless cloud, local Ollama, or free email-key LLMs with safe fallback."""
+    global _LAST_POLLINATIONS_TS
     t0 = time.perf_counter()
     chosen = _choose_auto_provider(provider_id, api_key)
     key, resolved_model, base_url = _resolve_provider_credentials(chosen, inline_key=api_key)
@@ -139,10 +151,10 @@ def generate_with_llm(
     if chosen == "local-ast-synthesizer":
         return {
             "provider_used": "local-ast-synthesizer",
-            "model_used": "deterministic-clean-arch-v2",
+            "model_used": "multi-archetype-ast-v3",
             "live_neural_llm": False,
             "text": "",
-            "fallback_reason": "Zero-COGS deterministic AST mode active (no cloud API spend).",
+            "fallback_reason": "Zero-COGS offline multi-archetype engine active.",
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
 
@@ -150,17 +162,49 @@ def generate_with_llm(
     if spec and spec["requires_key"] and not key:
         return {
             "provider_used": "local-ast-synthesizer",
-            "model_used": "deterministic-clean-arch-v2",
+            "model_used": "multi-archetype-ast-v3",
             "live_neural_llm": False,
             "text": "",
-            "fallback_reason": f"No API key configured for `{chosen}`; seamlessly used local AST engine.",
+            "fallback_reason": f"No key configured for `{chosen}`; used local archetype synthesizer.",
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
+
+    if chosen == "pollinations-free":
+        with _POLLINATIONS_LOCK:
+            since = time.time() - _LAST_POLLINATIONS_TS
+            if since < 46.0 and _LAST_POLLINATIONS_TS > 0.0:
+                return {
+                    "provider_used": "local-ast-synthesizer",
+                    "model_used": "multi-archetype-ast-v3",
+                    "live_neural_llm": False,
+                    "text": "",
+                    "fallback_reason": "Pollinations 45s anonymous burst window active; parallel squad used fast local engine.",
+                    "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                }
+            _LAST_POLLINATIONS_TS = time.time()
 
     try:
         text = ""
         with httpx.Client(timeout=timeout_s) as client:
-            if chosen == "google-gemini":
+            if chosen == "pollinations-free":
+                resp = client.post(
+                    "https://text.pollinations.ai/openai",
+                    headers={"Referer": "https://agentops-company.local", "Content-Type": "application/json"},
+                    json={
+                        "model": resolved_model or "openai",
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": prompt},
+                        ],
+                    },
+                )
+                if resp.status_code == 402:
+                    raise RuntimeError("Pollinations anonymous cooldown active (retry after 45s)")
+                resp.raise_for_status()
+                data = resp.json()
+                text = data["choices"][0]["message"]["content"]
+
+            elif chosen == "google-gemini":
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{resolved_model}:generateContent"
                 resp = client.post(
                     url,
@@ -172,8 +216,7 @@ def generate_with_llm(
                     },
                 )
                 resp.raise_for_status()
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
 
             elif chosen in {"groq-cloud", "openai"}:
                 endpoint = (
@@ -249,10 +292,10 @@ def generate_with_llm(
     except Exception as exc:
         return {
             "provider_used": "local-ast-synthesizer",
-            "model_used": "deterministic-clean-arch-v2",
+            "model_used": "multi-archetype-ast-v3",
             "live_neural_llm": False,
             "text": "",
-            "fallback_reason": f"`{chosen}` unavailable ({type(exc).__name__}: {str(exc)[:110]}); fell back cleanly to local AST synthesizer.",
+            "fallback_reason": f"`{chosen}` skipped ({type(exc).__name__}: {str(exc)[:100]}); continued seamlessly with local engine.",
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         }
 
@@ -281,17 +324,16 @@ def synthesize_blueprint_with_llm(
     model_name: str | None = None,
     api_key: str | None = None,
 ) -> tuple[BlueprintSpec, dict[str, Any]]:
-    """Use a real neural LLM (when configured) to design domain schemas, validated into BlueprintSpec."""
+    """Invoke live neural model (e.g. Pollinations keyless, Ollama Qwen2.5-Coder, Groq, Gemini) when active."""
     base_bp = extract_blueprint_from_idea(idea=idea, blueprint_id=blueprint_id, project_name=project_name)
     system_prompt = (
-        "You are a Staff Principal Software Architect. Return ONLY compact valid JSON with keys: "
-        "project_name, tagline, domain_category, target_users (list of 3 strings), "
-        "user_stories (list of 3 strings), business_rules (list of 3 strings), "
-        "entity_name (PascalCase), metric_name (snake_case), metric_label, "
-        "and numeric_fields (list of 4 objects with name, field_type in ['int','float'], description, example, unit)."
+        "You are a Software Company CTO & Product Architect. Return ONLY compact valid JSON with keys: "
+        "project_name, tagline, domain_category, target_users (3 strings), user_stories (3 strings), "
+        "business_rules (3 strings), entity_name (PascalCase), metric_name (snake_case), metric_label, "
+        "and numeric_fields (4 objects with name, field_type in ['int','float'], description, example, unit)."
     )
     llm_res = generate_with_llm(
-        prompt=f"Design a production microservice specification for:\n{idea}",
+        prompt=f"Design the architecture specification for:\n{idea}",
         system_prompt=system_prompt,
         provider_id=provider_id,
         model_name=model_name,
@@ -322,7 +364,6 @@ def synthesize_blueprint_with_llm(
         if isinstance(parsed.get("business_rules"), list) and len(parsed["business_rules"]) >= 2:
             base_bp.business_rules = [str(x) for x in parsed["business_rules"][:4]]
 
-        # Optionally enrich first entity fields if LLM produced clean 4 numeric fields matching custom mode
         nf = parsed.get("numeric_fields")
         if blueprint_id is None and isinstance(nf, list) and len(nf) == 4:
             id_field = base_bp.entity.fields[0]
@@ -360,14 +401,13 @@ def synthesize_blueprint_with_llm(
                     metric_label=str(parsed.get("metric_label", base_bp.entity.metric_label))[:50],
                     high_threshold=68.0,
                 )
-                # Build matching guaranteed high/low seed cases for tests
                 high_rec = {
                     fnames[0]: "ITEM-HIGH-01",
                     fnames[1]: 20000 if built_fields[1].field_type == "int" else 20000.0,
                     fnames[2]: 30 if built_fields[2].field_type == "int" else 30.0,
                     fnames[3]: 2000 if built_fields[3].field_type == "int" else 2000.0,
                     fnames[4]: 10 if built_fields[4].field_type == "int" else 10.0,
-                    "label": "High-severity neural stress case",
+                    "label": "High-severity neural case",
                 }
                 low_rec = {
                     fnames[0]: "ITEM-SAFE-02",
@@ -375,13 +415,12 @@ def synthesize_blueprint_with_llm(
                     fnames[2]: 1 if built_fields[2].field_type == "int" else 1.0,
                     fnames[3]: 20 if built_fields[3].field_type == "int" else 20.0,
                     fnames[4]: 95 if built_fields[4].field_type == "int" else 95.0,
-                    "label": "Nominal steady baseline",
+                    "label": "Nominal baseline",
                 }
                 base_bp.seed_records = [high_rec, low_rec]
                 base_bp.scoring_mode = "weighted_risk"
                 base_bp.blueprint_id = "llm-neural-custom"
     except Exception:
-        # Keep validated deterministic blueprint if LLM JSON structure partially drifted
         pass
 
     return base_bp, llm_res

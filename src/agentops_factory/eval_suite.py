@@ -52,7 +52,7 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
             res = orch.run_build(FactoryBuildRequest(idea=f"Generate production {bp_id} app", blueprint_id=bp_id))
             built_by_id[bp_id] = res
             ok = (
-                len(res.files) == 12
+                len(res.files) == 14
                 and res.test_report.passed
                 and res.test_report.passed_tests == 6
                 and res.test_report.ruff_clean
@@ -75,7 +75,7 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
         )
         ok6 = (
             custom_res.prd.project_name == "NovaArbitrage"
-            and len(custom_res.files) == 12
+            and len(custom_res.files) == 14
             and custom_res.test_report.passed
             and custom_res.test_report.passed_tests == 6
         )
@@ -261,7 +261,7 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
             (time.perf_counter() - ct0) * 1000.0,
         )
 
-        # FAC-15: Zip bundle archive integrity (12 files)
+        # FAC-15: Zip bundle archive integrity (14 files)
         ct0 = time.perf_counter()
         zip_path = orch.get_zip_path(first_res.build_id)
         archived_names: list[str] = []
@@ -269,14 +269,14 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
             with zipfile.ZipFile(zip_path, "r") as zf:
                 archived_names = zf.namelist()
         ok15 = (
-            len(archived_names) == 12
+            len(archived_names) == 14
             and any(name.endswith("migrations/001_init.sql") for name in archived_names)
             and any(name.endswith("docs/ADR-001-architecture.md") for name in archived_names)
         )
         record(
             "FAC-15",
             "Artifact Bundle",
-            "Verify .zip archive contains all 12 files incl. SQL & ADR",
+            "Verify .zip archive contains all 14 files incl. SQL, business plan & ADR",
             ok15,
             f"zip_entries={len(archived_names)}, archive={zip_path.name if zip_path else 'none'}",
             (time.perf_counter() - ct0) * 1000.0,
@@ -382,7 +382,7 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
         providers = list_llm_providers()
         ping = generate_with_llm("Say ready", "Reply concisely", provider_id="local-ast-synthesizer")
         ok20 = (
-            len(providers) == 6
+            len(providers) == 7
             and ping["provider_used"] == "local-ast-synthesizer"
             and len(first_res.sbom) >= 6
             and first_res.dora_metrics is not None

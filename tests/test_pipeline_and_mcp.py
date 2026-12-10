@@ -21,7 +21,7 @@ def test_all_industry_blueprints_build_12_files_and_pass_pytest(tmp_path: Path) 
         res = orch.run_build(
             FactoryBuildRequest(idea=bp.default_idea, blueprint_id=bp.blueprint_id)
         )
-        assert len(res.files) == 12
+        assert len(res.files) == 14
         paths = {f.path for f in res.files}
         assert "migrations/001_init.sql" in paths
         assert "docs/ADR-001-architecture.md" in paths
@@ -45,7 +45,7 @@ def test_custom_idea_synthesizes_tested_microservice(tmp_path: Path) -> None:
         )
     )
     assert res.prd.project_name == "AlphaPulse"
-    assert len(res.files) == 12
+    assert len(res.files) == 14
     assert res.test_report.passed is True
     assert res.test_report.passed_tests == 6
     assert "flowchart LR" in res.architecture.mermaid_diagram
@@ -104,7 +104,7 @@ def test_copilot_import_and_mcp_hub(tmp_path: Path) -> None:
     assert zp is not None and zp.exists()
     with zipfile.ZipFile(zp, "r") as zf:
         names = zf.namelist()
-    assert len(names) == 12
+    assert len(names) == 14
 
     tools = list_mcp_tools()
     assert len(tools) == 12

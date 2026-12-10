@@ -10,13 +10,16 @@ import ast
 import difflib
 import hashlib
 import re
+import threading
 import time
 import uuid
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agentops_factory.archetypes import build_archetype_html_template, detect_app_archetype
 from agentops_factory.database import FactoryDatabase, get_db
 from agentops_factory.llm_gateway import generate_with_llm, synthesize_blueprint_with_llm
 from agentops_factory.models import (
@@ -168,6 +171,8 @@ class ArchitectAgent:
             "README.md",
             "migrations/001_init.sql",
             "docs/ADR-001-architecture.md",
+            "docs/BUSINESS_PLAN.md",
+            "docs/PITCH_DECK.md",
             f"src/{pkg}/__init__.py",
             f"src/{pkg}/models.py",
             f"src/{pkg}/engine.py",
@@ -333,7 +338,7 @@ def _render_score_function_body(bp: BlueprintSpec, inject_fault_demo: bool) -> l
 
 
 class CoderAgent:
-    """Stage 3: Generates a 12-file Clean Architecture FastAPI + SQLite repository on disk."""
+    """Stage 3: Generates a 14-file Clean Architecture FastAPI + SQLite + Business/Pitch repository on disk."""
 
     def generate(
         self,
@@ -342,6 +347,7 @@ class CoderAgent:
         arch: ArchitectureSpec,
         workspace_dir: Path,
         inject_fault_demo: bool = False,
+        app_archetype: str | None = None,
     ) -> tuple[list[GeneratedFile], AgentStageTrace]:
         t0 = time.perf_counter()
         pkg = bp.package_slug
@@ -349,6 +355,7 @@ class CoderAgent:
         metric_name = entity.primary_metric
         threshold = entity.high_threshold
         fields = entity.fields
+        archetype = detect_app_archetype(bp.default_idea + " " + bp.tagline, explicit=app_archetype)
 
         # 1. pyproject.toml
         pyproject_txt = f'''[build-system]
@@ -538,6 +545,72 @@ CREATE INDEX IF NOT EXISTS idx_domain_records_status ON domain_records(status);
 ## Consequences
 
 - Deterministic unit tests execute in < 1 second with persistent audit trail across container restarts.
+'''
+
+        users_bullets = "\n".join(f"- **{u}**" for u in bp.target_users)
+        business_plan_md = f'''# Business Plan & Market Research: {bp.project_name}
+
+> {bp.tagline}
+
+## 1. Executive Summary
+**{bp.project_name}** operates in **{bp.domain_category}** using the **{archetype["title"]}** product model (`{archetype["id"]}`). Built for crash-safe speed (<15ms p99) on SQLite 3 WAL and FastAPI, it eliminates manual spreadsheet triage and third-party vendor lock-in.
+
+## 2. Target Customer Personas
+{users_bullets}
+
+## 3. Market Problem & Business Rules
+{stories_md}
+
+### Core Operating Policies
+{rules_md}
+
+## 4. SaaS Revenue Model & Pricing
+| Tier | Monthly Price | Target Segment | Key Unlock |
+|---|---|---|---|
+| **Starter Community** | **$0 / mo** | Solo Operators | Full local Docker + SQLite workspace |
+| **Growth Team** | **$29 / mo** | SMB Teams | Shared War-Room, multi-seat SQLite sync & CSV/JSON export |
+| **Enterprise Scale** | **$99 / mo** | Mid-Market / Compliance | Dedicated RBAC, AST audit logs & SLA monitoring |
+
+## 5. Unit Economics & 90-Day Go-To-Market
+- **COGS per Customer:** Near-zero ($0.00 mandatory LLM API overhead) -> **~94% Gross Margin**.
+- **Weeks 1–4:** Product Hunt & GitHub open-core launch targeting `{bp.target_users[0] if bp.target_users else "early adopters"}`.
+- **Weeks 5–12:** Self-serve Docker / Render SaaS conversion + enterprise compliance bundle.
+'''
+
+        pitch_deck_md = f'''# Investor Pitch Deck: {bp.project_name}
+
+---
+## Slide 1: Vision & One-Liner
+**{bp.project_name}** — {bp.tagline}
+
+---
+## Slide 2: The Problem
+{bp.user_stories[0] if bp.user_stories else "Teams struggle with slow manual workflows and brittle tooling."}
+
+---
+## Slide 3: Our Solution ({archetype["badge"]})
+A full-stack FastAPI + SQLite application delivered with interactive workflow tooling, deterministic scenario simulation, and automated CI quality verification.
+
+---
+## Slide 4: Product Capabilities
+{rules_md}
+
+---
+## Slide 5: Technical Architecture & Moat
+- Clean Architecture (`models.py` / `engine.py` / `api.py`) backed by SQLite 3 WAL migrations (`migrations/001_init.sql`).
+- Static AST security gate (zero unsafe eval/exec) + non-root slim Docker runtime.
+
+---
+## Slide 6: Business Model
+Freemium Docker / Cloud SaaS (**$0 Starter** → **$29/mo Growth** → **$99/mo Enterprise** at >90% gross margin).
+
+---
+## Slide 7: Target Market
+{users_bullets}
+
+---
+## Slide 8: Immediate Next Milestones
+Deploy container live, onboard first 25 design partners in **{bp.domain_category}**, and instrument self-serve Pro upgrades.
 '''
 
         # 8. src/<pkg>/__init__.py
@@ -880,129 +953,7 @@ class DomainStore:
         field_meta_json = repr(plain_field_dicts)
         sim_presets_json = repr(bp.simulation_presets)
         accent = bp.accent_color
-        html_template = '''<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>__PROJECT_NAME__ — Live Microservice</title>
-<style>
-  :root { --bg:#090d16; --panel:#111827; --border:#1f2937; --text:#f3f4f6; --muted:#9ca3af; --accent:__ACCENT__; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:18px; }
-  .hdr { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:16px; }
-  .badge { background:rgba(99,102,241,0.16); color:#c7d2fe; border:1px solid var(--accent); padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; }
-  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; }
-  .kpi-val { font-size:24px; font-weight:700; margin-top:4px; }
-  .kpi-lbl { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  .grid { display:grid; grid-template-columns:340px 1fr; gap:16px; }
-  @media (max-width:860px) { .grid { grid-template-columns:1fr; } }
-  label { display:block; font-size:12px; color:var(--muted); margin-top:10px; margin-bottom:4px; }
-  input { width:100%; background:#0b1220; border:1px solid #374151; color:#fff; padding:8px 10px; border-radius:8px; font-size:13px; }
-  button { margin-top:12px; width:100%; background:var(--accent); color:#fff; border:none; padding:10px 12px; border-radius:8px; font-weight:600; cursor:pointer; }
-  button.sec { background:#1f2937; margin-top:8px; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-size:11px; text-transform:uppercase; }
-  .pill { padding:3px 8px; border-radius:999px; font-size:11px; font-weight:600; }
-  .ESCALATE_HIGH { background:rgba(239,68,68,.18); color:#fca5a5; }
-  .WATCH_MEDIUM { background:rgba(245,158,11,.18); color:#fcd34d; }
-  .NOMINAL_ALLOW { background:rgba(16,185,129,.18); color:#6ee7b7; }
-</style>
-</head>
-<body>
-  <div class="hdr">
-    <div>
-      <div style="font-size:20px;font-weight:700;">__PROJECT_NAME__</div>
-      <div style="font-size:13px;color:var(--muted);">__TAGLINE__</div>
-    </div>
-    <span class="badge">SQLite WAL Runtime • Threshold __THRESHOLD__</span>
-  </div>
-  <div class="kpis" id="kpis"></div>
-  <div class="grid">
-    <div class="card">
-      <div style="font-weight:700;margin-bottom:6px;">Ingest &amp; Persist New Record</div>
-      <form id="createForm"></form>
-      <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px;">
-        <div style="font-weight:700;margin-bottom:6px;">Policy Stress Simulator</div>
-        <button type="button" class="sec" onclick="runSim(1.45, __THRESHOLD__)">Run 1.45x Peak Stress Test</button>
-        <pre id="simOut" style="font-size:11px;color:#93c5fd;white-space:pre-wrap;margin-top:8px;"></pre>
-      </div>
-    </div>
-    <div class="card" style="overflow-x:auto;">
-      <div style="font-weight:700;margin-bottom:10px;">SQLite Evaluated Records</div>
-      <table>
-        <thead><tr id="tblHead"></tr></thead>
-        <tbody id="tblBody"></tbody>
-      </table>
-    </div>
-  </div>
-<script>
-let META = null;
-async function apiCall(path, method = "GET", payload = null) {
-  if (window.__FACTORY_PROXY_URL) {
-    const r = await fetch(window.__FACTORY_PROXY_URL, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ method, path, payload })
-    });
-    const wrapped = await r.json();
-    return wrapped.response;
-  }
-  const opts = { method, headers: { "Content-Type": "application/json" } };
-  if (payload !== null) opts.body = JSON.stringify(payload);
-  const res = await fetch(path, opts);
-  return await res.json();
-}
-async function boot() {
-  META = await apiCall("/api/meta");
-  const form = document.getElementById("createForm");
-  form.innerHTML = META.fields.map(f => {
-    const step = f.field_type === "float" ? "step='any'" : "";
-    const typ = f.field_type === "str" ? "text" : "number";
-    return `<label>${f.name} (${f.unit || f.field_type})</label><input name="${f.name}" type="${typ}" ${step} value="${f.example}" required/>`;
-  }).join("") + `<label>label</label><input name="label" value="Interactive console check"/><button type="submit">Score &amp; Persist to SQLite</button>`;
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const fd = new FormData(form);
-    const body = { label: fd.get("label") };
-    for (const f of META.fields) {
-      const v = fd.get(f.name);
-      body[f.name] = f.field_type === "int" ? parseInt(v, 10) : (f.field_type === "float" ? parseFloat(v) : String(v));
-    }
-    await apiCall("/api/items", "POST", body);
-    await refresh();
-  };
-  await refresh();
-}
-async function refresh() {
-  const [items, kpis] = await Promise.all([apiCall("/api/items"), apiCall("/api/analytics")]);
-  document.getElementById("kpis").innerHTML = `
-    <div class="card"><div class="kpi-lbl">SQLite Records</div><div class="kpi-val">${kpis.total_records}</div></div>
-    <div class="card"><div class="kpi-lbl">Escalated</div><div class="kpi-val" style="color:#f87171">${kpis.escalated_count} (${kpis.escalation_rate_pct}%)</div></div>
-    <div class="card"><div class="kpi-lbl">Avg Score</div><div class="kpi-val">${kpis["avg_" + META.primary_metric]}</div></div>
-    <div class="card"><div class="kpi-lbl">Peak Score</div><div class="kpi-val">${kpis["max_" + META.primary_metric]}</div></div>
-  `;
-  const idField = META.fields[0].name;
-  document.getElementById("tblHead").innerHTML = `<th>${idField}</th><th>${META.primary_metric}</th><th>Status</th><th>Note</th>`;
-  document.getElementById("tblBody").innerHTML = items.map(r => `
-    <tr>
-      <td><code>${r[idField]}</code></td>
-      <td><b>${r[META.primary_metric]}</b></td>
-      <td><span class="pill ${r.status}">${r.status}</span></td>
-      <td style="color:var(--muted)">${r.label}</td>
-    </tr>
-  `).join("");
-}
-async function runSim(mult, thresh) {
-  const res = await apiCall("/api/simulate", "POST", { intensity_multiplier: mult, threshold: thresh });
-  document.getElementById("simOut").textContent = JSON.stringify(res, null, 2);
-}
-boot();
-</script>
-</body>
-</html>'''
+        html_template = build_archetype_html_template(archetype)
         rendered_html = (
             html_template
             .replace("__PROJECT_NAME__", bp.project_name)
@@ -1169,6 +1120,8 @@ def test_simulation_endpoint() -> None:
             ("README.md", "markdown", "Architecture docs, business rules & API guide", readme_txt),
             ("migrations/001_init.sql", "sql", "SQLite 3 WAL DDL table and index migration", sql_txt),
             ("docs/ADR-001-architecture.md", "markdown", "Architecture Decision Record (ADR-001)", adr_md),
+            ("docs/BUSINESS_PLAN.md", "markdown", "Market research, revenue model & 90-day GTM plan", business_plan_md),
+            ("docs/PITCH_DECK.md", "markdown", "8-Slide Founder/Investor Pitch Deck", pitch_deck_md),
             (f"src/{pkg}/__init__.py", "python", "Package initializer", init_txt),
             (f"src/{pkg}/models.py", "python", "Pydantic v2 domain models & validation", models_txt),
             (f"src/{pkg}/engine.py", "python", "Deterministic domain kernel + SQLite 3 WAL store", engine_txt),
@@ -1633,7 +1586,7 @@ class ScrumMasterAgent:
                 priority="P1",
                 story_points=2,
                 assignee_agent="DeployerAgent",
-                acceptance_criteria="Archive contains all 12 verified files + docker-compose.yml.",
+                acceptance_criteria="Archive contains all 14 verified files + docker-compose.yml.",
             ),
         ]
         adrs = [
@@ -1707,6 +1660,7 @@ class SoftwareFactoryOrchestrator:
         self.reviewer = ReviewerAgent()
         self.scrum = ScrumMasterAgent()
         self.deployer = DeployerAgent()
+        self._state_lock = threading.RLock()
         self._builds: dict[str, FactoryBuildResult] = {}
         self._workspaces: dict[str, Path] = {}
         self._zips: dict[str, Path] = {}
@@ -1725,36 +1679,56 @@ class SoftwareFactoryOrchestrator:
                     self._zips[res.build_id] = zp
 
     def _ensure_workspace(self, build_id: str) -> Path:
-        ws = self._workspaces.get(build_id)
-        if ws and ws.exists():
+        with self._state_lock:
+            ws = self._workspaces.get(build_id)
+            if ws and ws.exists():
+                return ws
+            res = self._builds.get(build_id)
+            if not res:
+                raise KeyError(f"Unknown build_id: {build_id}")
+            ws = get_workspaces_dir() / build_id
+            ws.mkdir(parents=True, exist_ok=True)
+            for gf in res.files:
+                dest = ws / gf.path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(gf.content, encoding="utf-8")
+            self._workspaces[build_id] = ws
             return ws
-        res = self._builds.get(build_id)
-        if not res:
-            raise KeyError(f"Unknown build_id: {build_id}")
-        ws = get_workspaces_dir() / build_id
-        ws.mkdir(parents=True, exist_ok=True)
-        for gf in res.files:
-            dest = ws / gf.path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(gf.content, encoding="utf-8")
-        self._workspaces[build_id] = ws
-        return ws
 
-    def run_build(self, request: FactoryBuildRequest) -> FactoryBuildResult:
+    def run_build(
+        self,
+        request: FactoryBuildRequest,
+        assigned_squad: list[dict[str, str]] | None = None,
+        build_id: str | None = None,
+        progress_cb: Callable[[str, int, str], None] | None = None,
+    ) -> FactoryBuildResult:
         total_t0 = time.perf_counter()
-        build_id = f"bld_{uuid.uuid4().hex[:8]}"
-        workspace_dir = get_workspaces_dir() / build_id
+        bid = build_id or f"bld_{uuid.uuid4().hex[:8]}"
+        workspace_dir = get_workspaces_dir() / bid
         workspace_dir.mkdir(parents=True, exist_ok=True)
 
+        if progress_cb:
+            progress_cb("executive", 15, "Executive & Strategy reviewing business model and market fit")
         bp, prd, st_plan, llm_meta, recalled_memories = self.planner.plan(request, self.db)
+        archetype = detect_app_archetype(request.idea + " " + bp.tagline, explicit=request.app_archetype)
+
+        if progress_cb:
+            progress_cb("product_design", 35, f"Product & Design selected `{archetype['badge']}` UI archetype")
         arch, st_arch = self.architect.design(prd)
+
+        if progress_cb:
+            progress_cb("engineering", 58, f"Frontend & Backend squads writing 14 files ({prd.package_slug})")
         files, st_code = self.coder.generate(
             bp=bp,
             prd=prd,
             arch=arch,
             workspace_dir=workspace_dir,
             inject_fault_demo=request.inject_fault_demo,
+            app_archetype=archetype["id"],
         )
+
+        if progress_cb:
+            progress_cb("qa_security", 80, "QA & SecOps running sandboxed ruff, pytest & AST security audit")
         test_report, files, st_test = self.tester.verify_and_heal(
             workspace_dir=workspace_dir,
             package_slug=prd.package_slug,
@@ -1764,9 +1738,12 @@ class SoftwareFactoryOrchestrator:
             workspace_dir=workspace_dir,
             test_report=test_report,
         )
-        tickets, adrs = self.scrum.generate_artifacts(build_id=build_id, prd=prd, test_report=test_report)
+        tickets, adrs = self.scrum.generate_artifacts(build_id=bid, prd=prd, test_report=test_report)
+
+        if progress_cb:
+            progress_cb("devops", 95, "DevOps packaging .zip bundle, BUSINESS_PLAN.md, PITCH_DECK.md & live server")
         zip_path, st_deploy = self.deployer.package(
-            build_id=build_id,
+            build_id=bid,
             package_slug=prd.package_slug,
             workspace_dir=workspace_dir,
             files=files,
@@ -1778,7 +1755,7 @@ class SoftwareFactoryOrchestrator:
         cloud_cost_saved = round(eng_hours_saved * 115.0, 2)
 
         result = FactoryBuildResult(
-            build_id=build_id,
+            build_id=bid,
             created_at=datetime.now(UTC).isoformat(),
             request=request,
             prd=prd,
@@ -1787,12 +1764,14 @@ class SoftwareFactoryOrchestrator:
             test_report=test_report,
             scorecard=scorecard,
             stages=[st_plan, st_arch, st_code, st_test, st_review, st_deploy],
-            zip_download_url=f"/api/builds/{build_id}/download",
-            live_preview_url=f"/api/builds/{build_id}/preview",
+            zip_download_url=f"/api/builds/{bid}/download",
+            live_preview_url=f"/api/builds/{bid}/preview",
             total_loc=total_loc,
             total_duration_ms=total_duration_ms,
             estimated_cloud_cost_saved_usd=cloud_cost_saved,
             estimated_eng_hours_saved=eng_hours_saved,
+            app_archetype=archetype["id"],
+            assigned_squad=assigned_squad or [],
             llm_provider_used=llm_meta["provider_used"],
             llm_model_used=llm_meta["model_used"],
             live_neural_llm=bool(llm_meta["live_neural_llm"]),
@@ -1802,11 +1781,12 @@ class SoftwareFactoryOrchestrator:
             dora_metrics=dora,
             recalled_memories=recalled_memories,
         )
-        self._builds[build_id] = result
-        self._workspaces[build_id] = workspace_dir
-        self._zips[build_id] = zip_path
-        self._order.insert(0, build_id)
-        self.db.save_build(result, author_agent="CoderAgent")
+        with self._state_lock:
+            self._builds[bid] = result
+            self._workspaces[bid] = workspace_dir
+            self._zips[bid] = zip_path
+            self._order.insert(0, bid)
+            self.db.save_build(result, author_agent="CoderAgent")
         return result
 
     def import_project_files(

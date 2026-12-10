@@ -104,6 +104,21 @@ CREATE TABLE IF NOT EXISTS llm_configs (
     enabled INTEGER NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS war_room_messages (
+    msg_id TEXT PRIMARY KEY,
+    build_id TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    department TEXT NOT NULL,
+    avatar TEXT NOT NULL,
+    message TEXT NOT NULL,
+    artifact_badge TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_war_room_build ON war_room_messages(build_id, created_at);
 """
 
 _SEED_MEMORIES = [
@@ -594,6 +609,58 @@ class FactoryDatabase:
             out[r["provider_id"]] = item
         return out
 
+    def add_war_room_message(
+        self,
+        build_id: str,
+        project_name: str,
+        agent_id: str,
+        agent_name: str,
+        role: str,
+        department: str,
+        avatar: str,
+        message: str,
+        artifact_badge: str = "",
+    ) -> dict[str, Any]:
+        msg_id = f"msg_{uuid.uuid4().hex[:10]}"
+        now = datetime.now(UTC).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO war_room_messages
+                (msg_id, build_id, project_name, agent_id, agent_name, role, department, avatar, message, artifact_badge, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (msg_id, build_id, project_name, agent_id, agent_name, role, department, avatar, message, artifact_badge, now),
+            )
+            conn.commit()
+        return {
+            "msg_id": msg_id,
+            "build_id": build_id,
+            "project_name": project_name,
+            "agent_id": agent_id,
+            "agent_name": agent_name,
+            "role": role,
+            "department": department,
+            "avatar": avatar,
+            "message": message,
+            "artifact_badge": artifact_badge,
+            "created_at": now,
+        }
+
+    def list_war_room_messages(self, build_id: str | None = None, limit: int = 80) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as conn:
+            if build_id:
+                rows = conn.execute(
+                    "SELECT * FROM war_room_messages WHERE build_id = ? ORDER BY created_at ASC, rowid ASC LIMIT ?",
+                    (build_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM (SELECT * FROM war_room_messages ORDER BY created_at DESC, rowid DESC LIMIT ?) sub ORDER BY created_at ASC, rowid ASC",
+                    (limit,),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
     def get_database_overview(self) -> dict[str, Any]:
         with self._lock, self._connect() as conn:
             counts = {
@@ -602,6 +669,7 @@ class FactoryDatabase:
                 "agent_memories": conn.execute("SELECT COUNT(*) FROM agent_memories").fetchone()[0],
                 "sdlc_work_items": conn.execute("SELECT COUNT(*) FROM sdlc_work_items").fetchone()[0],
                 "adr_records": conn.execute("SELECT COUNT(*) FROM adr_records").fetchone()[0],
+                "war_room_messages": conn.execute("SELECT COUNT(*) FROM war_room_messages").fetchone()[0],
                 "audit_logs": conn.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0],
                 "llm_configs": conn.execute("SELECT COUNT(*) FROM llm_configs").fetchone()[0],
             }

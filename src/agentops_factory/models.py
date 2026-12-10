@@ -163,6 +163,7 @@ class FactoryBuildRequest(BaseModel):
     )
     blueprint_id: str | None = None
     project_name: str | None = None
+    app_archetype: str | None = None
     inject_fault_demo: bool = False
     stack_profile: str = "fastapi-clean-arch"
     tenant_id: str = "starter-free"
@@ -187,6 +188,8 @@ class FactoryBuildResult(BaseModel):
     total_duration_ms: float
     estimated_cloud_cost_saved_usd: float
     estimated_eng_hours_saved: float
+    app_archetype: str = "analytics_dashboard"
+    assigned_squad: list[dict[str, str]] = Field(default_factory=list)
     llm_provider_used: str = "local-ast-synthesizer"
     llm_model_used: str = "deterministic-clean-arch-v2"
     live_neural_llm: bool = False
@@ -195,6 +198,23 @@ class FactoryBuildResult(BaseModel):
     sbom: list[SBOMComponent] = Field(default_factory=list)
     dora_metrics: DORAMetrics | None = None
     recalled_memories: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class LaunchProjectSpec(BaseModel):
+    project_name: str | None = None
+    idea: str = Field(min_length=5)
+
+
+class LaunchBatchRequest(BaseModel):
+    projects: list[LaunchProjectSpec] = Field(min_length=1, max_length=5)
+    llm_provider: str = "pollinations-free"
+    run_async: bool = False
+
+
+class WarRoomChatRequest(BaseModel):
+    build_id: str | None = None
+    message: str = Field(min_length=2)
+    llm_provider: str = "pollinations-free"
 
 
 class FileEditRequest(BaseModel):

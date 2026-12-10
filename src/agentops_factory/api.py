@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from agentops_factory import __version__
 from agentops_factory.agents.pipeline import get_orchestrator
 from agentops_factory.blueprints import list_blueprints
+from agentops_factory.company import get_company
 from agentops_factory.database import get_db
 from agentops_factory.eval_suite import run_factory_evals
 from agentops_factory.llm_gateway import generate_with_llm, list_llm_providers
@@ -24,28 +25,21 @@ from agentops_factory.models import (
     FactoryBuildRequest,
     FactoryBuildResult,
     FileEditRequest,
+    LaunchBatchRequest,
     LLMConfigRequest,
     MCPToolCallRequest,
     MemoryCreateRequest,
     ProjectImportRequest,
     TicketUpdateRequest,
     TryEndpointRequest,
+    WarRoomChatRequest,
 )
 from agentops_factory.sandbox import run_sandbox_checks
 from agentops_factory.webapp import render_factory_ide
 
 
 def _ensure_warm_build() -> None:
-    orch = get_orchestrator()
-    if not orch.list_builds():
-        bp = list_blueprints()[0]
-        orch.run_build(
-            FactoryBuildRequest(
-                idea=bp.default_idea,
-                blueprint_id=bp.blueprint_id,
-                project_name=bp.project_name,
-            )
-        )
+    get_company().ensure_seeded()
 
 
 @asynccontextmanager
@@ -57,7 +51,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="AgentOps Enterprise Software Factory",
     description="Autonomous Enterprise SDLC Platform: Multi-Model LLM Gateway, SQLite Memory/File Vault, Sandbox Pytest & AST SecOps",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -74,7 +68,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "agentops-factory",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "package_version": __version__,
         "agents": 7,
         "mcp_tools": len(list_mcp_tools()),
@@ -82,6 +76,28 @@ def health() -> dict[str, Any]:
         "mode": "hybrid-llm-and-zero-key-local",
         "billing": "enabled",
     }
+
+
+@app.get("/api/company/state")
+def company_state() -> dict[str, Any]:
+    """6 departments, 24 agents, all projects, running jobs and the latest War-Room messages."""
+    _ensure_warm_build()
+    return get_company().get_company_state()
+
+
+@app.post("/api/company/launch-batch")
+def company_launch_batch(req: LaunchBatchRequest) -> dict[str, Any]:
+    """Launch 1-5 projects at the same time; each gets its own cross-department squad."""
+    return get_company().launch_batch(req.projects, llm_provider=req.llm_provider, run_async=req.run_async)
+
+
+@app.post("/api/company/war-room/chat")
+def company_war_room_chat(req: WarRoomChatRequest) -> dict[str, Any]:
+    """Founder message to the team; change requests are applied to code and re-tested."""
+    try:
+        return get_company().post_founder_message(req.build_id, req.message, llm_provider=req.llm_provider)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.get("/api/blueprints")

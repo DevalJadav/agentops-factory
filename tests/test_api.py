@@ -17,7 +17,7 @@ def test_health_and_ide_page() -> None:
     assert h.status_code == 200
     body = h.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.2.0"
+    assert body["version"] == "0.3.0"
     assert body["mcp_tools"] == 12
     assert body["database"] == "sqlite-wal"
 
@@ -41,7 +41,7 @@ def test_create_build_live_preview_copilot_and_tickets() -> None:
     bid = bld["build_id"]
     assert bld["test_report"]["passed"] is True
     assert bld["test_report"]["self_healed"] is True
-    assert len(bld["files"]) == 12
+    assert len(bld["files"]) == 14
     assert len(bld["sprint_tickets"]) == 6
     assert len(bld["adr_records"]) == 2
     assert len(bld["sbom"]) >= 6
@@ -115,7 +115,7 @@ def test_zip_import_database_memory_and_llm_hub() -> None:
 
     provs = client.get("/api/llm/providers")
     assert provs.status_code == 200
-    assert len(provs.json()["providers"]) == 6
+    assert len(provs.json()["providers"]) == 7
 
     llm_ping = client.post(
         "/api/llm/test",
