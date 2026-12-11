@@ -76,11 +76,12 @@ def render_factory_ide() -> str:
   </div>
   <div class="hdrRight">
     <select id="brainSelect" title="Primary AI Router (fails over automatically when needed)" style="width:auto;">
-      <option value="multi-failover" selected>🌐 Live Internet Research + Multi-Brain Failover</option>
-      <option value="auto">🔄 Key-Only Failover (Groq → Gemini → Ollama → Built-in)</option>
+      <option value="multi-failover" selected>🌐 Live Internet Research + Failover (Microsoft / Groq / Gemini / Ollama)</option>
+      <option value="microsoft-github">🪟 Microsoft Phi-4 / GitHub Models (Free GitHub Token)</option>
+      <option value="auto">🔄 Key-Only Failover (Microsoft → Groq → Gemini → Ollama)</option>
       <option value="groq-cloud">⚡ Groq LPU Free Tier (Email key)</option>
       <option value="google-gemini">✨ Google Gemini Flash (Email key)</option>
-      <option value="ollama-local">🖥️ Ollama Local (qwen2.5-coder:1.5b)</option>
+      <option value="ollama-local">🖥️ Ollama Local (qwen2.5-coder / phi4-mini)</option>
       <option value="local-ast-synthesizer">🛡️ Offline Built-in Engine</option>
     </select>
     <button class="btn" onclick="openKeysModal()">🔑 AI Brains &amp; Keys</button>
@@ -152,18 +153,34 @@ def render_factory_ide() -> str:
       <h2 style="margin:0;font-size:17px;">🔑 Multi-Brain Free AI Failover Setup (No Credit Card)</h2>
       <button class="btn sm" onclick="closeModal('keysModal')">✕</button>
     </div>
-    <p class="sub" style="margin:0 0 12px;">Add free keys (Groq / Gemini need only email — no debit/credit card) or Ollama URL. Agents automatically fail over in order if any model hits its rate limit.</p>
+    <p class="sub" style="margin:0 0 12px;">Add free keys (Microsoft via GitHub account, Groq, Gemini — no credit card) or local Ollama (`qwen2.5-coder:1.5b` / Microsoft `phi4-mini`). Agents fail over automatically.</p>
     <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="grid2">
+        <div>
+          <label style="font-size:12px;color:var(--mut);">1. Microsoft AI / GitHub Models Token (github.com/marketplace/models — No Card)</label>
+          <input id="keyMicrosoft" type="password" placeholder="github_pat_... (free GitHub PAT)">
+        </div>
+        <div>
+          <label style="font-size:12px;color:var(--mut);">Microsoft Model</label>
+          <select id="modelMicrosoft">
+            <option value="Phi-4">Microsoft Phi-4 (14B Reasoning)</option>
+            <option value="Phi-4-mini-instruct">Microsoft Phi-4 Mini</option>
+            <option value="Phi-3.5-mini-instruct">Microsoft Phi-3.5 Mini</option>
+            <option value="MAI-DS-R1">Microsoft AI MAI-DS-R1</option>
+            <option value="gpt-4o-mini">Azure GitHub GPT-4o-mini</option>
+          </select>
+        </div>
+      </div>
       <div>
-        <label style="font-size:12px;color:var(--mut);">1. Groq API Key (Free at console.groq.com — Llama 3.3 70B)</label>
+        <label style="font-size:12px;color:var(--mut);">2. Groq API Key (Free at console.groq.com — Llama 3.3 70B)</label>
         <input id="keyGroq" type="password" placeholder="gsk_... (leave blank to keep current)">
       </div>
       <div>
-        <label style="font-size:12px;color:var(--mut);">2. Google Gemini API Key (Free at aistudio.google.com — Gemini 2.5 Flash)</label>
+        <label style="font-size:12px;color:var(--mut);">3. Google Gemini API Key (Free at aistudio.google.com — Gemini 2.5 Flash)</label>
         <input id="keyGemini" type="password" placeholder="AIza... (leave blank to keep current)">
       </div>
       <div>
-        <label style="font-size:12px;color:var(--mut);">3. Local Ollama Host URL (Offline laptop AI — qwen2.5-coder:1.5b)</label>
+        <label style="font-size:12px;color:var(--mut);">4. Local Ollama Host URL (Offline laptop AI — qwen2.5-coder:1.5b or phi4-mini)</label>
         <input id="urlOllama" type="text" value="http://host.docker.internal:11434">
       </div>
       <div id="providerStatus" style="font-size:12px;color:var(--cyan);"></div>
@@ -531,6 +548,7 @@ async function loadProviders() {
 
 async function saveBrainsBatch() {
   const configs = [
+    { provider_id: "microsoft-github", model_name: document.getElementById("modelMicrosoft").value, api_key: document.getElementById("keyMicrosoft").value },
     { provider_id: "groq-cloud", model_name: "llama-3.3-70b-versatile", api_key: document.getElementById("keyGroq").value },
     { provider_id: "google-gemini", model_name: "gemini-2.5-flash", api_key: document.getElementById("keyGemini").value },
     { provider_id: "ollama-local", model_name: "qwen2.5-coder:1.5b", base_url: document.getElementById("urlOllama").value },

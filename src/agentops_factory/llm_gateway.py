@@ -48,6 +48,15 @@ PROVIDER_CATALOG: list[dict[str, Any]] = [
         "description": "Fast Llama-3.3-70B inference on Groq (console.groq.com — no debit/credit card asked).",
     },
     {
+        "provider_id": "microsoft-github",
+        "name": "Microsoft Phi-4 & GitHub Models (No Card)",
+        "default_model": "Phi-4",
+        "env_var": "GITHUB_MODELS_TOKEN",
+        "requires_key": True,
+        "cost_tier": "Free GitHub Account / No Credit Card",
+        "description": "Microsoft Phi-4, Phi-3.5, MAI-DS-R1 & Azure AI models using a free GitHub Personal Access Token.",
+    },
+    {
         "provider_id": "google-gemini",
         "name": "Google Gemini AI Studio (Email Only)",
         "default_model": "gemini-2.5-flash",
@@ -130,7 +139,7 @@ def _candidate_provider_chain(requested_provider: str, inline_key: str | None) -
     if requested_provider and requested_provider not in {"auto", "multi-failover", "local-ast-synthesizer"}:
         chain.append(requested_provider)
 
-    for pid in ("groq-cloud", "google-gemini", "ollama-local", "openai", "anthropic"):
+    for pid in ("microsoft-github", "groq-cloud", "google-gemini", "ollama-local", "openai", "anthropic"):
         if pid in chain:
             continue
         if pid == "ollama-local":
@@ -245,26 +254,54 @@ def generate_with_llm(
                     resp.raise_for_status()
                     text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
 
-                elif chosen in {"groq-cloud", "openai"}:
-                    endpoint = (
-                        "https://api.groq.com/openai/v1/chat/completions"
-                        if chosen == "groq-cloud"
-                        else "https://api.openai.com/v1/chat/completions"
-                    )
-                    resp = client.post(
-                        endpoint,
-                        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                        json={
-                            "model": resolved_model,
-                            "temperature": 0.2,
-                            "messages": [
-                                {"role": "system", "content": system_prompt},
-                                {"role": "user", "content": prompt},
-                            ],
-                        },
-                    )
-                    resp.raise_for_status()
-                    text = resp.json()["choices"][0]["message"]["content"]
+                elif chosen in {"microsoft-github", "groq-cloud", "openai"}:
+                    if chosen == "microsoft-github":
+                        endpoints = [
+                            "https://models.inference.ai.azure.com/chat/completions",
+                            "https://models.github.ai/inference/chat/completions",
+                        ]
+                        last_ms_err: Exception | None = None
+                        for endpoint in endpoints:
+                            try:
+                                resp = client.post(
+                                    endpoint,
+                                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                                    json={
+                                        "model": resolved_model,
+                                        "temperature": 0.2,
+                                        "messages": [
+                                            {"role": "system", "content": system_prompt},
+                                            {"role": "user", "content": prompt},
+                                        ],
+                                    },
+                                )
+                                resp.raise_for_status()
+                                text = resp.json()["choices"][0]["message"]["content"]
+                                break
+                            except Exception as exc:
+                                last_ms_err = exc
+                        if not text and last_ms_err:
+                            raise last_ms_err
+                    else:
+                        endpoint = (
+                            "https://api.groq.com/openai/v1/chat/completions"
+                            if chosen == "groq-cloud"
+                            else "https://api.openai.com/v1/chat/completions"
+                        )
+                        resp = client.post(
+                            endpoint,
+                            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                            json={
+                                "model": resolved_model,
+                                "temperature": 0.2,
+                                "messages": [
+                                    {"role": "system", "content": system_prompt},
+                                    {"role": "user", "content": prompt},
+                                ],
+                            },
+                        )
+                        resp.raise_for_status()
+                        text = resp.json()["choices"][0]["message"]["content"]
 
                 elif chosen == "anthropic":
                     resp = client.post(

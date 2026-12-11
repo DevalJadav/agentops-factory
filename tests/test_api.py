@@ -115,7 +115,7 @@ def test_zip_import_database_memory_and_llm_hub() -> None:
 
     provs = client.get("/api/llm/providers")
     assert provs.status_code == 200
-    assert len(provs.json()["providers"]) == 7
+    assert len(provs.json()["providers"]) == 8
 
     llm_ping = client.post(
         "/api/llm/test",

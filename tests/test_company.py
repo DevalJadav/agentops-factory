@@ -311,3 +311,30 @@ def test_chatbot_app_has_own_brain_and_chatgpt_ui() -> None:
     assert len(hist.json()["response"]["history"]) == 4
 
 
+def test_microsoft_github_models_phi4() -> None:
+    db = get_db()
+    db.save_llm_config("microsoft-github", "Phi-4", api_key="test_github_pat_12345")
+
+    def fake_ms_post(self: httpx.Client, url: str, **kwargs: object) -> httpx.Response:
+        assert "models.inference.ai.azure.com" in url or "models.github.ai" in url
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"content": "READY_FROM_MICROSOFT_PHI4"}}]},
+        )
+
+    try:
+        with patch.object(httpx.Client, "post", fake_ms_post):
+            res = generate_with_llm("Say ready", "Be concise", provider_id="microsoft-github")
+        assert res["live_neural_llm"] is True
+        assert res["provider_used"] == "microsoft-github"
+        assert res["model_used"] == "Phi-4"
+        assert res["text"] == "READY_FROM_MICROSOFT_PHI4"
+    finally:
+        db.save_llm_config("microsoft-github", "Phi-4", api_key="")
+        with db._connect() as conn:
+            conn.execute("DELETE FROM llm_configs WHERE provider_id = 'microsoft-github'")
+            conn.commit()
+
+
+

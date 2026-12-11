@@ -21,11 +21,12 @@ Configure multiple free providers together in **🔑 AI Brains & Keys** (`/api/l
 
 | Priority | Provider | Setup |
 |---|---|---|
-| 1 | `groq-cloud` (`llama-3.3-70b-versatile`) | Free key with email/GitHub at `console.groq.com` (no card) |
-| 2 | `google-gemini` (`gemini-2.5-flash`) | Free key with Google account at `aistudio.google.com` (no card) |
-| 3 | `ollama-local` (`qwen2.5-coder:1.5b`) | Local laptop CPU/GPU via Ollama (`ollama pull qwen2.5-coder:1.5b`) |
-| 4 | `pollinations-free` (`multi-failover`) | Keyless cloud option (~1 call/45s window) |
-| 5 | `local-ast-synthesizer` | Zero-latency built-in fallback — always available |
+| 1 | `microsoft-github` (`Phi-4`, `Phi-3.5-mini-instruct`, `MAI-DS-R1`) | Free GitHub Personal Access Token (`github.com/marketplace/models`, no credit card) |
+| 2 | `groq-cloud` (`llama-3.3-70b-versatile`) | Free key with email/GitHub at `console.groq.com` (no card) |
+| 3 | `google-gemini` (`gemini-2.5-flash`) | Free key with Google account at `aistudio.google.com` (no card) |
+| 4 | `ollama-local` (`qwen2.5-coder:1.5b` or Microsoft `phi4-mini`) | Local laptop CPU/GPU via Ollama |
+| 5 | `pollinations-free` (`multi-failover`) | Keyless cloud option (~1 call/45s window) |
+| 6 | `local-ast-synthesizer` | Zero-latency built-in fallback — always available |
 
 ## Company & Teams API
 

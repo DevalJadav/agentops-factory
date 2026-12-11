@@ -125,6 +125,7 @@ def _sync_factory_llm_env() -> None:
 
         cfgs = get_db().get_llm_configs(include_raw_secrets=True)
         mapping = {
+            "microsoft-github": ("GITHUB_MODELS_TOKEN", "api_key"),
             "groq-cloud": ("GROQ_API_KEY", "api_key"),
             "google-gemini": ("GEMINI_API_KEY", "api_key"),
             "openai": ("OPENAI_API_KEY", "api_key"),
@@ -134,6 +135,9 @@ def _sync_factory_llm_env() -> None:
             val = str((cfgs.get(pid) or {}).get(field, "")).strip()
             if val:
                 os.environ[env_name] = val
+        ms_model = str((cfgs.get("microsoft-github") or {}).get("model_name", "")).strip()
+        if ms_model:
+            os.environ["GITHUB_MODELS_NAME"] = ms_model
     except Exception:
         pass
 

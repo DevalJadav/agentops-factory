@@ -1127,6 +1127,24 @@ class AppBrain:
             msgs.append({{"role": str(turn["role"]), "content": str(turn["content"])[:500]}})
         msgs.append({{"role": "user", "content": message}})
 
+        ms_token = os.environ.get("GITHUB_MODELS_TOKEN", "").strip()
+        ms_model = os.environ.get("GITHUB_MODELS_NAME", "Phi-4").strip() or "Phi-4"
+        if ms_token:
+            for endpoint in ("https://models.inference.ai.azure.com/chat/completions", "https://models.github.ai/inference/chat/completions"):
+                try:
+                    r = httpx.post(
+                        endpoint,
+                        headers={{"Authorization": f"Bearer {{ms_token}}", "Content-Type": "application/json"}},
+                        json={{"model": ms_model, "messages": msgs, "temperature": 0.4}},
+                        timeout=8.0,
+                    )
+                    r.raise_for_status()
+                    txt = str(r.json()["choices"][0]["message"]["content"]).strip()
+                    if txt:
+                        return txt, f"Microsoft {{ms_model}}"
+                except Exception:
+                    continue
+
         groq_key = os.environ.get("GROQ_API_KEY", "").strip()
         if groq_key:
             try:

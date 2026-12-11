@@ -382,7 +382,7 @@ def run_factory_evals(write_reports: bool = True) -> dict[str, Any]:
         providers = list_llm_providers()
         ping = generate_with_llm("Say ready", "Reply concisely", provider_id="local-ast-synthesizer")
         ok20 = (
-            len(providers) == 7
+            len(providers) == 8
             and ping["provider_used"] == "local-ast-synthesizer"
             and len(first_res.sbom) >= 6
             and first_res.dora_metrics is not None
